@@ -1,0 +1,38 @@
+{
+  "name": "ai-rxos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-RxOS monorepo — AI-native drug discovery operating system",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "build:web": "turbo run build --filter=@ai-rxos/web",
+    "build:admin": "turbo run build --filter=@ai-rxos/admin",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "clean": "turbo run clean && rimraf node_modules",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\" --ignore-path .gitignore",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\" --ignore-path .gitignore",
+    "setup": "powershell ./scripts/dev-setup.ps1",
+    "dev:all": "powershell ./scripts/dev-start.ps1",
+    "db:up": "docker compose up -d postgres redis neo4j opensearch",
+    "db:down": "docker compose down",
+    "db:seed": "powershell ./scripts/seed-db.ps1",
+    "test:all": "powershell ./scripts/run-tests.ps1",
+    "compose:up": "docker compose up --build -d",
+    "compose:down": "docker compose down",
+    "compose:logs": "docker compose logs -f"
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3",
+    "rimraf": "^6.0.1",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  }
+}

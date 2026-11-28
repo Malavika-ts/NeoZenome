@@ -1,0 +1,106 @@
+# dependencies
+node_modules/
+.pnpm-store/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# build outputs
+dist/
+build/
+.next/
+out/
+bin/
+*.egg-info/
+*.tsbuildinfo
+
+# turbo
+.turbo/
+
+# env
+.env
+.env.*
+*.env
+!.env.example
+!.env.*.example
+
+# credentials and secret material
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+.secrets/
+secrets/
+credentials/
+.credentials/
+
+# local databases and caches
+*.sqlite
+*.sqlite3
+*.db
+*.sqlitedb
+*.pid
+.cache/
+**/_cache/
+
+# temporary and local runtime files
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.backup
+*.backup.*
+
+# local backup and diagnostic artifacts
+backups/
+backup-auth/
+_skip_report.txt
+test_output.txt
+typecheck_exit.txt
+compose_config.txt
+compose_services.txt
+
+# vendored local runtimes
+services/workflows/Python/
+
+# go
+*.exe
+*.test
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# editor / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code local session settings
+.claude/
+
+# coverage
+coverage/
+.nyc_output/
+
+# helm (dependency archives are build artifacts; Chart.lock is committed for reproducible versions)
+infra/helm/**/charts/*.tgz
+
+# terraform (if added later)
+.terraform/
+*.tfstate
+*.tfstate.backup
