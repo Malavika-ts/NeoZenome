@@ -1,4 +1,8 @@
-# AI-RxOS
+# NeoZenome
+
+AI-powered research and opportunity discovery platform.
+
+## AI-RxOS
 
 AI-native drug discovery operating system — literature intelligence, a
 knowledge graph, molecule design, and agentic workflows in one platform. This
