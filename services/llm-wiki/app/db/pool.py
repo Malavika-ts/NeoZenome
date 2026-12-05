@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
@@ -30,17 +31,36 @@ async def _init_connection(conn: asyncpg.Connection) -> None:
     )
 
 
-async def init_pool() -> asyncpg.Pool:
+async def init_pool(max_attempts: int = 5, retry_delay_seconds: float = 1.5) -> asyncpg.Pool:
     global _pool
     settings = get_settings()
-    _pool = await asyncpg.create_pool(
-        settings.database_url,
-        min_size=1,
-        max_size=10,
-        init=_init_connection,
-    )
-    await _run_migrations(_pool)
-    return _pool
+    last_exc: Exception | None = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            _pool = await asyncpg.create_pool(
+                settings.database_url,
+                min_size=1,
+                max_size=10,
+                init=_init_connection,
+            )
+            await _run_migrations(_pool)
+            return _pool
+        except (asyncpg.CannotConnectNowError, OSError) as exc:
+            last_exc = exc
+            if _pool is not None:
+                await _pool.close()
+                _pool = None
+            if attempt >= max_attempts:
+                break
+            logger.warning(
+                "Postgres not ready during llm-wiki startup (attempt %d/%d): %s",
+                attempt,
+                max_attempts,
+                exc,
+            )
+            await asyncio.sleep(retry_delay_seconds)
+    assert last_exc is not None
+    raise last_exc
 
 
 async def close_pool() -> None:

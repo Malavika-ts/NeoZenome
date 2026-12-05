@@ -59,6 +59,7 @@ Mandatory production variables:
 2. **Auth schema & RLS migrations** (`services/auth`):
    - Run with `AUTH_MIGRATION_DATABASE_URL` (admin role):
      ```bash
+     pnpm --filter @ai-rxos/auth build
      pnpm --filter @ai-rxos/auth migrate
      ```
    - Enforces tenant-scoped RLS (`010_require_tenant_context.sql`, `011_auth_bootstrap_lookup_policies.sql`).
@@ -115,7 +116,8 @@ curl -f http://localhost:3001/api/health
 
 ### Kubernetes / Helm Deployment
 ```bash
-helm lint infra/helm/ai-rxos
+helm dependency build infra/helm/ai-rxos
+helm lint infra/helm/ai-rxos -f infra/helm/ai-rxos/values-prod.yaml
 helm template ai-rxos infra/helm/ai-rxos -f infra/helm/ai-rxos/values.yaml -f infra/helm/ai-rxos/values-prod.yaml
 helm upgrade --install ai-rxos infra/helm/ai-rxos \
   -f infra/helm/ai-rxos/values.yaml \
