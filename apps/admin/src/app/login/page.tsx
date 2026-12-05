@@ -1,10 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 
 export default function AdminLoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -26,8 +24,7 @@ export default function AdminLoginPage() {
         setError(data?.error || "Authentication failed.");
         return;
       }
-      router.replace("/");
-      router.refresh();
+      window.location.assign("/");
     } catch {
       setError("Unable to reach authentication service.");
     } finally {

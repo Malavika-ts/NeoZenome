@@ -3,6 +3,8 @@ import {
   ADMIN_COOKIE,
   getAdminAuthServiceUrl,
   hasAdminRole,
+  isAdminEmailAllowed,
+  isSecureRequest,
   verifyAdminJwt,
 } from "@/lib/admin-auth";
 
@@ -26,6 +28,13 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Email and password are required." },
       { status: 400 },
+    );
+  }
+
+  if (!isAdminEmailAllowed(body.email)) {
+    return NextResponse.json(
+      { error: "This account is not authorized for the Admin Console." },
+      { status: 403 },
     );
   }
 
@@ -85,7 +94,7 @@ export async function POST(request: Request) {
   response.cookies.set(ADMIN_COOKIE, accessToken, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isSecureRequest(request),
     path: "/",
     maxAge: 60 * 15,
   });

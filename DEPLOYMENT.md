@@ -184,7 +184,7 @@ Authentication cookies (`ai_rxos_access_token`, `ai_rxos_refresh_token`) are set
 - **CORS & Public vs Protected Boundary**:
   - Set `PUBLIC_RESEARCH_MODE=true` and `CORS_ALLOWED_ORIGINS=https://<your-vercel-app>.vercel.app` on `ai-rxos-ai-services`.
   - Public visitors can access research discovery, evaluation, asset intelligence, comparison, backtesting, patient-cohort research scenarios, and research copilot without an account (clearly labeled as research information, not medical advice).
-  - User account routes (`/api/auth/*`), watchlists (`/api/watchlist*`), private tenant opportunities (`/api/opportunities*`), evidence reviews, and `apps/admin` (`ai_rxos_admin_token` requiring `admin`/`owner` role) remain strictly authenticated.
+  - User account routes (`/api/auth/*`), watchlists (`/api/watchlist*`), private tenant opportunities (`/api/opportunities*`), evidence reviews, and `apps/admin` (`ai_rxos_admin_token` requiring `admin` / `platform_admin` role) remain strictly authenticated.
 
 ### Cold-Start Behavior & Health Checks
 - Render endpoints: `https://<ai-rxos-auth>.onrender.com/healthz`, `https://<ai-rxos-ai-services>.onrender.com/healthz`, and `/readyz`.

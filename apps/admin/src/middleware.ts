@@ -34,7 +34,7 @@ export async function middleware(request: NextRequest) {
   if (!hasAdminRole(claims)) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
-        { detail: "Admin or owner role is required." },
+        { detail: "Platform admin role is required." },
         { status: 403, headers: { "Cache-Control": "no-store" } },
       );
     }
