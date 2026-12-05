@@ -32,6 +32,7 @@ describe("Decision comparison proxy", () => {
       request,
       "/api/v1/decision/compare",
       "POST",
+      { allowPublicReadonly: true },
     );
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toEqual({

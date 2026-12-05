@@ -24,7 +24,7 @@ export function AppShell({
   user,
 }: {
   children: React.ReactNode;
-  user: AuthenticatedUser;
+  user: AuthenticatedUser | null;
 }) {
   const {
     asset1,
@@ -56,6 +56,14 @@ export function AppShell({
 
       {/* Decision Workflow Stepper (10 Steps) */}
       <WorkflowStepper />
+
+      {/* Research Information Notice */}
+      <div
+        role="note"
+        className="border-b border-slate-200 bg-slate-100 px-6 py-1 text-[11px] text-slate-600"
+      >
+        Research information only — outputs reflect public scientific evidence, explicit unknowns, and heuristic intelligence; not validated medical advice or clinical recommendations.
+      </div>
 
       {/* Main Workspace Body */}
       <div className="flex flex-1 overflow-hidden">

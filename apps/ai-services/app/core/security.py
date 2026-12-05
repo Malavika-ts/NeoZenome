@@ -17,6 +17,42 @@ def _claims_set(value: Any) -> set[str]:
     return set()
 
 
+_PUBLIC_RESEARCH_EXACT: set[tuple[str, str]] = {
+    ("GET", "/api/assets"),
+    ("POST", "/api/discover"),
+    ("POST", "/api/compare"),
+    ("POST", "/api/backtest"),
+    ("POST", "/api/research/copilot"),
+    ("POST", "/api/v1/decision/compare"),
+    ("POST", "/api/v1/patient-match/scenario"),
+}
+
+_PUBLIC_RESEARCH_GET_PREFIXES: tuple[str, ...] = (
+    "/api/assets/",
+    "/api/v1/decision/",
+    "/api/v1/clinical/",
+    "/api/v1/cns/",
+    "/api/v1/commercial/",
+    "/api/v1/licensing/",
+    "/api/v1/patient-match/",
+    "/api/v1/biology/",
+    "/api/v1/safety/",
+    "/api/v1/resistance/",
+    "/api/v1/combinations/",
+    "/api/v1/competitive/",
+    "/api/v1/regulatory/",
+)
+
+
+def is_public_research_request(method: str, path: str) -> bool:
+    normalized_method = method.upper()
+    if (normalized_method, path) in _PUBLIC_RESEARCH_EXACT:
+        return True
+    if normalized_method == "GET" and any(path.startswith(prefix) for prefix in _PUBLIC_RESEARCH_GET_PREFIXES):
+        return True
+    return False
+
+
 async def trusted_identity_middleware(request: Request, call_next):
     settings: Settings = request.app.state.security_settings
     authorization = request.headers.get("authorization", "")
@@ -43,16 +79,21 @@ async def trusted_identity_middleware(request: Request, call_next):
         except PyJWTError:
             return _unauthorized()
 
+    is_public_research = (
+        getattr(settings, "public_research_mode", False)
+        and is_public_research_request(request.method, request.url.path)
+    )
     if request.url.path.startswith("/api/") and settings.environment.lower() in {"production", "prod"}:
-        if not getattr(request.state, "authenticated", False):
-            return _unauthorized()
-        if not getattr(request.state, "tenant_id", None) and not getattr(request.state, "system_scope", False):
-            from fastapi.responses import JSONResponse
+        if not is_public_research:
+            if not getattr(request.state, "authenticated", False):
+                return _unauthorized()
+            if not getattr(request.state, "tenant_id", None) and not getattr(request.state, "system_scope", False):
+                from fastapi.responses import JSONResponse
 
-            return JSONResponse(
-                status_code=403,
-                content={"detail": "authenticated tenant context is required"},
-            )
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "authenticated tenant context is required"},
+                )
 
     return await call_next(request)
 

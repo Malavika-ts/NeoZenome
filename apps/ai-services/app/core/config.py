@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     neo4j_password: str = "changeme_neo4j"
     opensearch_url: str = "http://opensearch:9200"
     jwt_secret: str = "change_this_dev_secret_before_deploying"
+    public_research_mode: bool = False
+    cors_allowed_origins: str = ""
     research_llm_base_url: str | None = None
     research_llm_api_key: str | None = None
     research_llm_model: str | None = None

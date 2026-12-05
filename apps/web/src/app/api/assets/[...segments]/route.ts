@@ -65,5 +65,6 @@ export async function GET(
     backendRequest,
     backendPath,
     "GET",
+    { allowPublicReadonly: true },
   );
 }

@@ -102,7 +102,7 @@ describe("authenticated web session", () => {
     );
 
     render(
-      <Providers>
+      <Providers requireAuth>
         <div>Protected content</div>
       </Providers>,
     );
@@ -117,10 +117,10 @@ describe("authenticated web session", () => {
     expect(await screen.findByText("Protected content")).toBeTruthy();
   });
 
-  it("redirects confirmed unauthenticated sessions but preserves transient failures", async () => {
+  it("redirects confirmed unauthenticated sessions but preserves transient failures on protected routes", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ error: "unauthorized" }, 401));
     const { unmount } = render(
-      <Providers>
+      <Providers requireAuth>
         <div>Protected content</div>
       </Providers>,
     );
@@ -132,7 +132,7 @@ describe("authenticated web session", () => {
     navigationMocks.replace.mockReset();
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ error: "unavailable" }, 502));
     render(
-      <Providers>
+      <Providers requireAuth>
         <div>Protected content</div>
       </Providers>,
     );
@@ -140,5 +140,19 @@ describe("authenticated web session", () => {
     expect(navigationMocks.replace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("allows public research routes to render without forcing login", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ error: "unauthorized" }, 401));
+    render(
+      <Providers>
+        <div>Public research workspace</div>
+      </Providers>,
+    );
+
+    expect(screen.getByText("Public research workspace")).toBeTruthy();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(navigationMocks.replace).not.toHaveBeenCalled();
+    expect(screen.getByText("Public Research")).toBeTruthy();
   });
 });

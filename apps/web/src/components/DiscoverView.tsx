@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AssetIntelligencePanel } from "./AssetIntelligencePanel";
+import { useAuthSession } from "./Providers";
 
 interface DiscoverFilter {
   field: string;  operator: string;
@@ -213,6 +214,7 @@ export interface DiscoverViewProps {
 export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const authSession = useAuthSession();
   const submittedQuery = searchParams.get("query")?.trim() ?? "";
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<DiscoverResult | null>(null);
@@ -281,7 +283,8 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
       autoFetchStatus === true ||
       (autoFetchStatus !== false &&
         typeof window !== "undefined" &&
-        process.env.NODE_ENV !== "test");
+        process.env.NODE_ENV !== "test" &&
+        authSession.status === "authenticated");
     if (!shouldFetch) {
       return;
     }
@@ -322,7 +325,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
     return () => {
       isMounted = false;
     };
-  }, [autoFetchStatus]);
+  }, [authSession.status, autoFetchStatus]);
 
   async function toggleWatch(candidate: DiscoverCandidate) {
     const isCurrentlyWatched = watchedAssets.has(candidate.asset_id);

@@ -47,10 +47,14 @@ services:
     envVars:
       - key: ENVIRONMENT
         value: production
+      - key: PUBLIC_RESEARCH_MODE
+        value: "true"
       - key: LOG_LEVEL
         value: info
       - key: PORT
         value: "8090"
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false # Set to public Vercel frontend origin (e.g. https://neozenome.vercel.app)
       - key: DATABASE_URL
         sync: false # Set to Neon pooled (-pooler) or direct URL with ?sslmode=require
       - key: KG_CANONICAL_DATABASE_URL

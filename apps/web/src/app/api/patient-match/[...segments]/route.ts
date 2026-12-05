@@ -35,6 +35,7 @@ export async function GET(
     backendRequest,
     `/api/v1/patient-match/intelligence/${encodeURIComponent(assetId)}`,
     "GET",
+    { allowPublicReadonly: true },
   );
 }
 
@@ -52,5 +53,6 @@ export function POST(
     request,
     "/api/v1/patient-match/scenario",
     "POST",
+    { allowPublicReadonly: true },
   );
 }

@@ -181,6 +181,11 @@ Authentication cookies (`ai_rxos_access_token`, `ai_rxos_refresh_token`) are set
    - Database: Restore pre-migration Neon Branch snapshot (`neon branches restore`) or `pg_restore --clean pre_deploy.dump`.
    - Render / Vercel: Re-promote the previous immutable deployment in Vercel and Render Deploy History.
 
+- **CORS & Public vs Protected Boundary**:
+  - Set `PUBLIC_RESEARCH_MODE=true` and `CORS_ALLOWED_ORIGINS=https://<your-vercel-app>.vercel.app` on `ai-rxos-ai-services`.
+  - Public visitors can access research discovery, evaluation, asset intelligence, comparison, backtesting, patient-cohort research scenarios, and research copilot without an account (clearly labeled as research information, not medical advice).
+  - User account routes (`/api/auth/*`), watchlists (`/api/watchlist*`), private tenant opportunities (`/api/opportunities*`), evidence reviews, and `apps/admin` (`ai_rxos_admin_token` requiring `admin`/`owner` role) remain strictly authenticated.
+
 ### Cold-Start Behavior & Health Checks
 - Render endpoints: `https://<ai-rxos-auth>.onrender.com/healthz`, `https://<ai-rxos-ai-services>.onrender.com/healthz`, and `/readyz`.
 - `apps/web` `requestJson` enforces a `25s` per-attempt timeout, performs bounded exponential backoff retries (`2s -> 4s`, max 2 retries) **only** on idempotent `GET` requests returning `502`/`503`/`504` or transient network errors (never auto-retrying `POST` form mutations), and displays a non-blocking wake-up banner in `AppShell` after `3s` of cold-start latency. Upstream Next.js proxies enforce a `55s` fetch abort timeout inside Vercel's `60s` function limit.

@@ -89,3 +89,47 @@ def test_production_settings_reject_default_or_missing_security_secrets() -> Non
             environment="production",
             jwt_secret="synthetic-security-test-key-with-32-bytes",
         )
+
+
+def test_public_research_mode_allows_catalog_queries_only() -> None:
+    secret = "synthetic-security-test-key-with-32-bytes"
+    settings = Settings(
+        environment="production",
+        jwt_secret=secret,
+        kg_canonical_database_url="postgresql://test:test@localhost/test",
+        public_research_mode=True,
+    )
+    app = FastAPI()
+    app.state.security_settings = settings
+    app.middleware("http")(trusted_identity_middleware)
+
+    @app.get("/api/assets")
+    async def assets():
+        return {"assets": []}
+
+    @app.post("/api/discover")
+    async def discover():
+        return {"candidates": []}
+
+    @app.get("/api/watchlist")
+    async def watchlist():
+        return []
+
+    @app.post("/api/opportunities")
+    async def create_opp():
+        return {"id": "opp-1"}
+
+    @app.get("/api/v1/scope")
+    async def scope():
+        return {"ok": True}
+
+    client = TestClient(app)
+    assert client.get("/api/assets").status_code == 200
+    assert client.post("/api/discover").status_code == 200
+    # Bad bearer tokens are never silently ignored even on public routes
+    assert client.get("/api/assets", headers={"Authorization": "Bearer invalid.jwt"}).status_code == 401
+    # Tenant/account/privileged endpoints remain fail-closed (401)
+    assert client.get("/api/watchlist").status_code == 401
+    assert client.post("/api/opportunities").status_code == 401
+    assert client.get("/api/v1/scope").status_code == 401
+

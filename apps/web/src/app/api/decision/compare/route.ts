@@ -5,5 +5,6 @@ export function POST(request: Request) {
     request,
     "/api/v1/decision/compare",
     "POST",
+    { allowPublicReadonly: true },
   );
 }

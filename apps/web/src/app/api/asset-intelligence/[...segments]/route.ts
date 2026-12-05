@@ -109,5 +109,7 @@ export async function GET(
       return invalidPath("Unknown intelligence module.");
   }
 
-  return proxyAiServicesRequest(request, backendPath, "GET");
+  return proxyAiServicesRequest(request, backendPath, "GET", {
+    allowPublicReadonly: true,
+  });
 }

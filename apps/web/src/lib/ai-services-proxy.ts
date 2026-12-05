@@ -66,10 +66,15 @@ async function relayUpstream(
   return response;
 }
 
+export interface ProxyAiServicesOptions {
+  allowPublicReadonly?: boolean;
+}
+
 export async function proxyAiServicesRequest(
   request: Request,
   backendPath: string,
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+  options?: ProxyAiServicesOptions,
 ): Promise<Response> {
   const configuredBackendUrl = process.env.AI_SERVICES_URL;
   if (
@@ -85,21 +90,26 @@ export async function proxyAiServicesRequest(
   const refreshToken = readAuthCookie(request, REFRESH_COOKIE);
   let accessToken = readAuthCookie(request, ACCESS_COOKIE);
   let refreshedSession: RefreshedSession | null = null;
+  const allowPublicReadonly = options?.allowPublicReadonly === true;
 
   try {
     if (!accessToken && refreshToken) {
       const refreshResult = await refreshAuthSession(refreshToken);
       if (refreshResult.kind === "invalid") {
-        return unauthorizedResponse(true);
+        if (!allowPublicReadonly) {
+          return unauthorizedResponse(true);
+        }
+      } else if (refreshResult.kind === "unavailable") {
+        if (!allowPublicReadonly) {
+          return authUnavailableResponse();
+        }
+      } else {
+        refreshedSession = refreshResult.session;
+        accessToken = refreshedSession.accessToken;
       }
-      if (refreshResult.kind === "unavailable") {
-        return authUnavailableResponse();
-      }
-      refreshedSession = refreshResult.session;
-      accessToken = refreshedSession.accessToken;
     }
 
-    if (!accessToken) {
+    if (!accessToken && !allowPublicReadonly) {
       return unauthorizedResponse(Boolean(refreshToken));
     }
 
@@ -109,7 +119,7 @@ export async function proxyAiServicesRequest(
     const targetUrl =
       `${backendUrl.replace(/\/$/, "")}${backendPath}${search}`;
 
-    const sendRequest = (token: string) => {
+    const sendRequest = (token: string | null | undefined) => {
       const signal =
         typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
           ? AbortSignal.timeout(55_000)
@@ -118,7 +128,7 @@ export async function proxyAiServicesRequest(
         method,
         headers: {
           Accept: "application/json",
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(hasBody && request.headers.get("content-type")
             ? { "Content-Type": request.headers.get("content-type")! }
             : {}),

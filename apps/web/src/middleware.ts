@@ -3,10 +3,24 @@ import { NextRequest, NextResponse } from "next/server";
 const ACCESS_COOKIE = "ai_rxos_access_token";
 const REFRESH_COOKIE = "ai_rxos_refresh_token";
 
+const PUBLIC_PATHS = new Set([
+  "/",
+  "/discover",
+  "/evaluate",
+  "/compare",
+  "/opportunities",
+  "/research",
+  "/backtest",
+  "/reports",
+  "/patient-match",
+  "/login",
+  "/register",
+]);
+
 export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  if (pathname === "/login" || pathname === "/register") {
+  if (PUBLIC_PATHS.has(pathname)) {
     return NextResponse.next();
   }
 
@@ -21,5 +35,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api/|_next/|favicon.ico).*)"],
+  matcher: ["/((?!api/|_next/|favicon.ico|icon.svg).*)"],
 };
