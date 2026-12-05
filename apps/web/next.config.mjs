@@ -1,7 +1,8 @@
 const isStandalone =
-  process.env.STANDALONE === "true" ||
-  process.env.DOCKER_BUILD === "true" ||
-  process.platform !== "win32";
+  !process.env.VERCEL &&
+  (process.env.STANDALONE === "true" ||
+    process.env.DOCKER_BUILD === "true" ||
+    process.platform !== "win32");
 
 const nextConfig = {
   ...(isStandalone ? { output: "standalone" } : {}),

@@ -27,10 +27,11 @@ class DurableReviewStore:
         if not settings.kg_canonical_database_url:
             raise RuntimeError("kg_canonical_database_url is not configured")
         try:
-            self.pool = await asyncpg.create_pool(
+            from app.db.neon import create_resilient_pool
+
+            self.pool = await create_resilient_pool(
                 settings.kg_canonical_database_url,
-                min_size=1,
-                max_size=10,
+                environment=settings.environment,
             )
             self._initialized = True
         except Exception as e:

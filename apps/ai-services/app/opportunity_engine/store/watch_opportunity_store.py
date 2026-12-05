@@ -52,10 +52,11 @@ class WatchOpportunityStore:
         if not db_url:
             raise RuntimeError("Database URL is not configured")
         try:
-            self.pool = await asyncpg.create_pool(
+            from app.db.neon import create_resilient_pool
+
+            self.pool = await create_resilient_pool(
                 db_url,
-                min_size=1,
-                max_size=10,
+                environment=settings.environment,
             )
             self._initialized = True
         except Exception as e:

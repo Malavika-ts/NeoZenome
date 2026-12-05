@@ -142,3 +142,46 @@ helm upgrade --install ai-rxos infra/helm/ai-rxos \
 - **Logging & Monitoring**:
   - Services emit structured JSON logs to `stdout` (`LOG_LEVEL=info` in production; avoid debug logs in production).
   - Scrape `/metrics` endpoints where configured (Helm `prometheus.io/scrape: "true"`) and wire liveness/readiness probes to `/healthz`, `/readyz`, `/ready`, and `/api/health`.
+
+---
+
+## 7. Cloud Free-Tier Deployment (Vercel + Render + Neon)
+
+### Feasibility Summary
+- **Vercel (Hobby Free)**: Hosts `apps/web` (`apps/web/vercel.json`, Root Directory `apps/web`, `maxDuration: 60s` for API proxy routes). Do **not** deploy `apps/admin` publicly without Vercel Deployment Protection or authentication.
+- **Render (Free Web Services — 512 MiB RAM, sleeps after 15m idle, 750h/mo shared)**: Hosts the minimum viable backend core declared in `render.yaml`:
+  - `ai-rxos-auth` (`services/auth/Dockerfile`, ~71 MiB RSS live measured)
+  - `ai-rxos-ai-services` (`apps/ai-services/Dockerfile`, ~190 MiB RSS live measured, enforced single Uvicorn `--workers 1`)
+- **Neon PostgreSQL (Free — 0.5 GiB storage, `pgvector` supported, scale-to-zero)**: Hosts PostgreSQL databases (`auth` + `canonical` schemas).
+  - `AUTH_MIGRATION_DATABASE_URL` and `services/auth` `DATABASE_URL` **must** use Neon's **direct (unpooled)** SSL URL (`?sslmode=require`) because `services/auth` uses `pg_advisory_lock` and session-scoped RLS GUCs (`set_config(..., false)`).
+  - `apps/ai-services` (`DATABASE_URL`, `KG_CANONICAL_DATABASE_URL`) supports **either** Neon pooled (`-pooler`) or direct SSL URLs (`app/db/neon.py` disables `statement_cache_size` automatically on PgBouncer `-pooler` hosts, enforces SSL in production, caps `max_size=5`, and retries scale-to-zero wake-ups).
+- **External Hosted Redis (Required for Auth rate limiting & `/readyz`)**: Neither Vercel nor Neon includes Redis. Use Upstash Redis Free (`rediss://...`, 256 MB) or Render Key Value Free (25 MB ephemeral); `services/auth` fails closed when `RATE_LIMIT_FAIL_CLOSED=true`.
+- **Services Not Suitable for Vercel/Render/Neon Free Tier**:
+  - `opensearch` (~966 MiB RSS measured) -> requires managed OpenSearch / Elastic Cloud / >=2 GiB RAM VPS.
+  - `neo4j` (~481 MiB RSS measured + JVM heap/disk) -> use Neo4j AuraDB Free or paid VM.
+  - `agents-worker` -> Render Free has no background workers (requires paid Render Worker or external queue runner).
+  - `docking`, `literature`, `kg`, `knowledge-service`, `llm-wiki`, `search`, `agents`, `workflows`, `reports`, `api-gateway` -> running all 14 backend containers on Render Free exceeds shared 750h/mo hours and introduces multi-hop cold-start cascading timeouts.
+
+### Vercel Project Environment Variables (`apps/web`)
+Set **Server-only** environment variables in Vercel Project Settings (never prefix backend URLs or secrets with `NEXT_PUBLIC_`):
+- `AUTH_SERVICE_URL=https://<ai-rxos-auth>.onrender.com`
+- `AI_SERVICES_URL=https://<ai-rxos-ai-services>.onrender.com`
+- `JWT_REFRESH_TTL_DAYS=30`
+
+Authentication cookies (`ai_rxos_access_token`, `ai_rxos_refresh_token`) are set by Next.js Route Handlers as **first-party** `httpOnly`, `Secure`, `SameSite=Lax` cookies on the Vercel domain, avoiding third-party cross-origin cookie blocks.
+
+### Neon Database Initialization, Data Preservation & Rollback
+1. Enable `pgvector` and `uuid-ossp` in Neon (`CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS "uuid-ossp";`) and create the least-privilege runtime role (`ai_rxos_app` with `NOBYPASSRLS`, matching `infra/postgres/bootstrap-runtime-role.sh`).
+2. Back up any existing database before schema changes (`pg_dump --format=custom --no-owner "$NEON_DIRECT_URL" > pre_deploy.dump`) and create a Neon Branch snapshot before migrating.
+3. Run migrations using **Direct (unpooled)** Neon credentials in order:
+   - `services/auth`: `pnpm --filter @ai-rxos/auth build && AUTH_MIGRATION_DATABASE_URL="$NEON_DIRECT_URL" pnpm --filter @ai-rxos/auth migrate` (applies `001..011` including RLS & audit log hash triggers).
+   - Canonical KG tables used by `ai-services` watchlists/reviews: apply `services/kg/migrations/001..046` via `services/kg` against `$NEON_DIRECT_URL`.
+4. **Research Data Preservation**: Never auto-overwrite existing literature (`services/literature/data/ingestion_jobs.json`, `wiki-root/`) or canonical evidence during deploy; keep `ingestion_jobs.json` / Wiki volumes backed up separately.
+5. **Rollback Plan**:
+   - Database: Restore pre-migration Neon Branch snapshot (`neon branches restore`) or `pg_restore --clean pre_deploy.dump`.
+   - Render / Vercel: Re-promote the previous immutable deployment in Vercel and Render Deploy History.
+
+### Cold-Start Behavior & Health Checks
+- Render endpoints: `https://<ai-rxos-auth>.onrender.com/healthz`, `https://<ai-rxos-ai-services>.onrender.com/healthz`, and `/readyz`.
+- `apps/web` `requestJson` enforces a `25s` per-attempt timeout, performs bounded exponential backoff retries (`2s -> 4s`, max 2 retries) **only** on idempotent `GET` requests returning `502`/`503`/`504` or transient network errors (never auto-retrying `POST` form mutations), and displays a non-blocking wake-up banner in `AppShell` after `3s` of cold-start latency. Upstream Next.js proxies enforce a `55s` fetch abort timeout inside Vercel's `60s` function limit.
+

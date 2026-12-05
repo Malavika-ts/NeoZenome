@@ -1,0 +1,67 @@
+# Render Blueprint for AI-RxOS / NeoZenome minimum viable core on Render Free + Neon Free + external Redis.
+# Full-stack services requiring >512 MiB RAM (OpenSearch, Neo4j), paid background workers (agents-worker),
+# or GPU compute (docking) are intentionally omitted here and documented in DEPLOYMENT.md.
+
+services:
+  - type: web
+    name: ai-rxos-auth
+    runtime: docker
+    dockerfilePath: ./services/auth/Dockerfile
+    dockerContext: .
+    plan: free
+    autoDeployTrigger: checksPass
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8081"
+      - key: RATE_LIMIT_FAIL_CLOSED
+        value: "true"
+      - key: KEY_MANAGEMENT_PROVIDER
+        value: auto
+      - key: DATABASE_URL
+        sync: false # Set to Neon DIRECT (unpooled) URL with ?sslmode=require
+      - key: AUTH_MIGRATION_DATABASE_URL
+        sync: false # Set to Neon DIRECT (unpooled) URL with ?sslmode=require
+      - key: REDIS_URL
+        sync: false # Set to hosted Redis TLS URL (e.g., rediss://... from Upstash or Render Key Value)
+      - key: BETTER_AUTH_URL
+        sync: false # Set to https://ai-rxos-auth.onrender.com/api/v1/auth
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: JWT_SECRET
+        sync: false # Random >=32-byte secret shared with ai-rxos-ai-services
+      - key: AUDIT_LOG_HMAC_SECRET
+        sync: false
+
+  - type: web
+    name: ai-rxos-ai-services
+    runtime: docker
+    dockerfilePath: ./apps/ai-services/Dockerfile
+    dockerContext: .
+    dockerCommand: sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8090} --workers 1"
+    plan: free
+    autoDeployTrigger: checksPass
+    healthCheckPath: /healthz
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: PORT
+        value: "8090"
+      - key: DATABASE_URL
+        sync: false # Set to Neon pooled (-pooler) or direct URL with ?sslmode=require
+      - key: KG_CANONICAL_DATABASE_URL
+        sync: false # Required in production; Neon pooled (-pooler) or direct URL with ?sslmode=require
+      - key: REDIS_URL
+        sync: false # Hosted Redis URL (required by /readyz and saved searches)
+      - key: JWT_SECRET
+        sync: false # Must match ai-rxos-auth JWT_SECRET (>=32 chars)
+      - key: RESEARCH_LLM_BASE_URL
+        sync: false # Optional OpenAI-compatible endpoint
+      - key: RESEARCH_LLM_MODEL
+        sync: false
+      - key: RESEARCH_LLM_API_KEY
+        sync: false

@@ -157,8 +157,8 @@ async def readiness() -> dict[str, Any]:
 
     if watch_opportunity_store.pool is not None:
         try:
-            async with watch_opportunity_store.pool.acquire() as conn:
-                await conn.fetchval("SELECT 1")
+            async with watch_opportunity_store.pool.acquire(timeout=5.0) as conn:
+                await conn.fetchval("SELECT 1", timeout=5.0)
             checks["postgres"] = "ok"
         except Exception as exc:
             raise HTTPException(status_code=503, detail="service not ready: postgres unavailable") from exc

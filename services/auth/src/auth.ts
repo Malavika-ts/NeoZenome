@@ -1,4 +1,4 @@
-﻿import { betterAuth } from "better-auth";
+import { betterAuth } from "better-auth";
 import { admin, organization, twoFactor } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { apiKey } from "@better-auth/api-key";
@@ -12,10 +12,9 @@ import {
   getCurrentTenantOrganizationId,
 } from "./tenantContext.js";
 import type { QueryConfig, QueryResult, QueryResultRow } from "pg";
+import { buildPgPoolConfig } from "./pgPool.js";
 
-export const dbPool = new pg.Pool({
-  connectionString: config.databaseUrl,
-});
+export const dbPool = new pg.Pool(buildPgPoolConfig(config.databaseUrl));
 
 const originalDbPoolConnect = dbPool.connect.bind(dbPool) as () => Promise<pg.PoolClient>;
 

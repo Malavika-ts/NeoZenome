@@ -71,7 +71,17 @@ export async function proxyAiServicesRequest(
   backendPath: string,
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
 ): Promise<Response> {
-  const backendUrl = process.env.AI_SERVICES_URL ?? "http://localhost:8090";
+  const configuredBackendUrl = process.env.AI_SERVICES_URL;
+  if (
+    !configuredBackendUrl &&
+    process.env.NODE_ENV === "production"
+  ) {
+    return NextResponse.json(
+      { detail: "AI_SERVICES_URL is not configured." },
+      { status: 503 },
+    );
+  }
+  const backendUrl = configuredBackendUrl ?? "http://localhost:8090";
   const refreshToken = readAuthCookie(request, REFRESH_COOKIE);
   let accessToken = readAuthCookie(request, ACCESS_COOKIE);
   let refreshedSession: RefreshedSession | null = null;
@@ -99,8 +109,12 @@ export async function proxyAiServicesRequest(
     const targetUrl =
       `${backendUrl.replace(/\/$/, "")}${backendPath}${search}`;
 
-    const sendRequest = (token: string) =>
-      fetch(targetUrl, {
+    const sendRequest = (token: string) => {
+      const signal =
+        typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+          ? AbortSignal.timeout(55_000)
+          : undefined;
+      return fetch(targetUrl, {
         method,
         headers: {
           Accept: "application/json",
@@ -111,7 +125,9 @@ export async function proxyAiServicesRequest(
         },
         body,
         cache: "no-store",
+        ...(signal ? { signal } : {}),
       });
+    };
 
     let upstream = await sendRequest(accessToken);
 

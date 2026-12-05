@@ -36,6 +36,10 @@ export async function refreshAuthSession(
   let response: Response;
 
   try {
+    const signal =
+      typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+        ? AbortSignal.timeout(55_000)
+        : undefined;
     response = await fetch(
       `${authUrl.replace(/\/$/, "")}/api/v1/auth/refresh`,
       {
@@ -46,6 +50,7 @@ export async function refreshAuthSession(
         },
         body: JSON.stringify({ refreshToken }),
         cache: "no-store",
+        ...(signal ? { signal } : {}),
       },
     );
   } catch {
