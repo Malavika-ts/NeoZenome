@@ -81,6 +81,7 @@ class EvidenceService:
         lineage_engine: Optional[EvidenceLineageEngine] = None,
         provenance_engine: Optional[ProvenanceGraphEngine] = None,
         contradiction_engine: Optional[ContradictionEngine] = None,
+        include_demo_fixtures: bool = False,
     ) -> None:
         self.lineage_engine = lineage_engine or EvidenceLineageEngine()
         self.provenance_engine = provenance_engine or ProvenanceGraphEngine()
@@ -91,7 +92,8 @@ class EvidenceService:
         self._observations: Dict[UUID, EvidenceObservation] = {}
         self._claims: Dict[UUID, EvidenceClaim] = {}
         self._appraisals: Dict[UUID, EvidenceQualityAppraisal] = {}
-        self._bootstrap_fixtures()
+        if include_demo_fixtures:
+            self._bootstrap_fixtures()
 
     @staticmethod
     def calculate_quality(
@@ -539,22 +541,22 @@ class EvidenceService:
         zong_asset_id = UUID("33333333-3333-3333-3333-333333333333")
         rec_id = UUID("77777777-7777-7777-7777-777777777777")
 
-        # 1. Publication (Nature Cancer 2024)
+        # 1. Publication (Cancer Discovery 2025)
         pub_src = self.register_evidence(
             asset_id=zong_asset_id,
             source_type=SourceType.PUBLICATION,
-            source_id="PMID:38718468",
-            title="Selective HER2 oncogenic mutant inhibition by BI 1810631 (Zongertinib) spares wild-type EGFR",
-            authors=["Wilding B", "Neumüller R", "Savarese F", "Boehringer Ingelheim Oncology"],
-            organization="Nature Cancer / Springer Nature",
-            publication_date=date(2024, 5, 8),
-            retrieval_date=date(2024, 5, 15),
-            url_reference="https://pubmed.ncbi.nlm.nih.gov/38718468/",
-            study_type="in_vitro_and_in_vivo_pharmacology",
-            phase="Preclinical",
-            species="Recombinant & Mouse",
-            model="Ba/F3 HER2 mutants and PDX models",
-            sample_size=120,
+            source_id="PMID:39248702",
+            title="Zongertinib (BI 1810631), an Irreversible HER2 TKI, Spares EGFR Signaling and Improves Therapeutic Response in Preclinical Models and Patients with HER2-Driven Cancers",
+            authors=["Wilding B", "Woelflingseder L", "Baum A", "et al."],
+            organization="Cancer Discovery",
+            publication_date=date(2025, 1, 13),
+            retrieval_date=date(2025, 1, 13),
+            url_reference="https://pubmed.ncbi.nlm.nih.gov/39248702/",
+            study_type="preclinical_models_and_selected_patient_responses",
+            phase="Preclinical and clinical",
+            species="Human and mouse",
+            model="Preclinical HER2-driven cancer models and selected patient responses",
+            sample_size=None,
             peer_reviewed=True,
             prospective_or_retrospective=ProspectiveOrRetrospective.PROSPECTIVE,
             confidence_score=0.96,
@@ -562,7 +564,7 @@ class EvidenceService:
             public_availability_date=date(2024, 5, 8),
             prediction_cutoff=date(2024, 5, 15),
             reference_status="unverified",
-            reference_validation_note="PMID source identifier was supplied; independent retrieval and review were not performed.",
+            reference_validation_note="Bibliographic identity verified; individual quantitative observations in this demo fixture remain unverified.",
         )
 
         obs_selectivity = self.add_extraction_and_observation(
@@ -596,14 +598,14 @@ class EvidenceService:
             asset_id=zong_asset_id,
             source_type=SourceType.CLINICAL_TRIAL,
             source_id="NCT04886804",
-            title="Beamion LUNG-1: Phase 1a/1b Trial of Zongertinib in Patients with Advanced HER2-Mutant Solid Tumors",
+            title="Beamion LUNG-1: Phase I dose-escalation trial of zongertinib in advanced or metastatic solid tumors with HER2 aberrations",
             authors=["Boehringer Ingelheim Clinical Investigators"],
             organization="Boehringer Ingelheim",
             publication_date=date(2023, 10, 15),
             retrieval_date=date(2023, 11, 1),
             url_reference="https://clinicaltrials.gov/study/NCT04886804",
             study_type="interventional_clinical_trial",
-            phase="Phase 1a/1b",
+            phase="Phase I",
             species="Human",
             model="Metastatic HER2-mutant solid tumors",
             sample_size=102,
@@ -615,8 +617,8 @@ class EvidenceService:
             public_availability_date=date(2023, 10, 15),
             prediction_cutoff=date(2023, 11, 1),
             peer_reviewed=False,
-            reference_status="registry_resolved",
-            reference_validation_note="ClinicalTrials.gov registry record; registry status is not peer review.",
+            reference_status="unverified",
+            reference_validation_note="Registry identity is verified, but this record does not substantiate the demo fixture's outcome observation.",
         )
 
         obs_safety_ti = self.add_extraction_and_observation(
@@ -1171,6 +1173,8 @@ class EvidenceService:
         evidence_list = self.get_asset_evidence(asset_id, cutoff_date=as_of_date)
         items = []
         for ev in evidence_list:
+            if ev.reference_status not in {"verified", "registry_resolved"}:
+                continue
             if ev.source_type in {
                 SourceType.PATENT,
                 SourceType.REGULATORY_SOURCE,

@@ -122,10 +122,10 @@ class ClinicalDevelopmentIntelligenceEngine:
             asset_id=asset_id,
             asset_name=resolved_name,
             stage=stage,
-            clinical_success_probability=round(success_prob, 2),
-            clinical_readiness_score=round(readiness_score, 1),
-            development_risk_score=round(risk_score, 1),
-            evidence_confidence=round(confidence_score, 2),
+            clinical_success_probability=round(success_prob, 2) if success_prob is not None else None,
+            clinical_readiness_score=round(readiness_score, 1) if readiness_score is not None else None,
+            development_risk_score=round(risk_score, 1) if risk_score is not None else None,
+            evidence_confidence=round(confidence_score, 2) if confidence_score is not None else None,
             trials_evaluated=trials,
             observed_clinical_outcomes=outcomes,
             model_predictions=predictions,
@@ -353,7 +353,7 @@ class ClinicalDevelopmentIntelligenceEngine:
         stage: ClinicalStage,
         outcomes: List[ObservedClinicalOutcome],
         trials: List[TrialDesignEvaluation],
-    ) -> Tuple[float, ClinicalScoreLineage]:
+    ) -> Tuple[Optional[float], ClinicalScoreLineage]:
         """
         Derives Bayesian Clinical Success Probability (0.01 - 0.99).
         Anchors on stage-specific historical baseline and applies likelihood updates
@@ -380,13 +380,13 @@ class ClinicalDevelopmentIntelligenceEngine:
         gaps: List[str] = []
 
         if not outcomes:
-            gaps.append(f"No observed clinical trial outcomes recorded; probability anchored to {stage.value} benchmark baseline.")
-            return round(base_p, 2), ClinicalScoreLineage(
+            gaps.append("No verified clinical outcome data is available; success probability is unavailable.")
+            return None, ClinicalScoreLineage(
                 score_name="Clinical Success Probability",
                 formula="Stage_Baseline + Effect_Size_Updates - Toxicity_Penalties",
                 inputs=inputs,
                 observed_outcome_ids=[],
-                calculated_value=base_p,
+                calculated_value=None,
                 evidence_gaps=gaps,
             )
 
@@ -451,7 +451,7 @@ class ClinicalDevelopmentIntelligenceEngine:
         stage: ClinicalStage,
         outcomes: List[ObservedClinicalOutcome],
         trials: List[TrialDesignEvaluation],
-    ) -> Tuple[float, ClinicalScoreLineage]:
+    ) -> Tuple[Optional[float], ClinicalScoreLineage]:
         """
         Derives Clinical Readiness Score (0 - 100).
         Evaluates operational maturity, registrational package, companion diagnostics,
@@ -476,13 +476,13 @@ class ClinicalDevelopmentIntelligenceEngine:
         gaps: List[str] = []
 
         if not outcomes:
-            gaps.append("No clinical trial data points observed; program at preclinical stage.")
-            return score, ClinicalScoreLineage(
+            gaps.append("No verified clinical outcome data is available; readiness score is unavailable.")
+            return None, ClinicalScoreLineage(
                 score_name="Clinical Readiness Score",
                 formula="Stage_Baseline + Companion_Dx + Central_Adjudication - Project_Optimus_Gaps",
                 inputs=inputs,
                 observed_outcome_ids=[],
-                calculated_value=score,
+                calculated_value=None,
                 evidence_gaps=gaps,
             )
 
@@ -518,7 +518,7 @@ class ClinicalDevelopmentIntelligenceEngine:
         stage: ClinicalStage,
         outcomes: List[ObservedClinicalOutcome],
         trials: List[TrialDesignEvaluation],
-    ) -> Tuple[float, ClinicalScoreLineage]:
+    ) -> Tuple[Optional[float], ClinicalScoreLineage]:
         """
         Derives Development Risk Score (0 - 100). Higher = higher risk!
         Composites:
@@ -532,6 +532,17 @@ class ClinicalDevelopmentIntelligenceEngine:
         inputs: Dict[str, Any] = {"base_risk": 20.0}
         used_ids: List[UUID] = []
         gaps: List[str] = []
+
+        if not outcomes:
+            gaps.append("No verified clinical outcome data is available; development risk is not inferred.")
+            return None, ClinicalScoreLineage(
+                score_name="Development Risk Score",
+                formula="Base_Risk + Toxicity_Burden + Discontinuation_Risk + Design_Vulnerability + Regulatory_Flags",
+                inputs={},
+                observed_outcome_ids=[],
+                calculated_value=None,
+                evidence_gaps=gaps,
+            )
 
         if stage == ClinicalStage.PRECLINICAL:
             risk = 75.0
@@ -591,20 +602,20 @@ class ClinicalDevelopmentIntelligenceEngine:
         stage: ClinicalStage,
         outcomes: List[ObservedClinicalOutcome],
         trials: List[TrialDesignEvaluation],
-    ) -> Tuple[float, ClinicalScoreLineage]:
+    ) -> Tuple[Optional[float], ClinicalScoreLineage]:
         """
         Derives Evidence Confidence (0.0 - 1.0).
         Calibrated by sample size, prospective design, randomized control,
         and BICR adjudication.
         """
         if not outcomes:
-            return 0.20, ClinicalScoreLineage(
+            return None, ClinicalScoreLineage(
                 score_name="Evidence Confidence",
                 formula="Sample_Size (0.35) + Design_Rigor (0.25) + BICR (0.20) + Survival_Maturity (0.20)",
-                inputs={"status": "Preclinical / No Clinical Evidence"},
+                inputs={"status": "No verified clinical outcome data"},
                 observed_outcome_ids=[],
-                calculated_value=0.20,
-                evidence_gaps=["No human clinical trials conducted."],
+                calculated_value=None,
+                evidence_gaps=["No verified clinical outcome data is available; evidence confidence is unavailable."],
             )
 
         conf = 0.0
@@ -734,77 +745,104 @@ class ClinicalDevelopmentIntelligenceEngine:
                 ],
             },
 
-            # 2. Zongertinib (BI 1810631) — Investigational Phase 1b/2 Mutant NSCLC Leader
+            # 2. Zongertinib (BI 1810631) — FDA Accelerated Approval (NDA 219042) & Beamion LUNG-1/LUNG-2
             "zongertinib": {
                 "name": "Zongertinib (BI 1810631)",
-                "stage": ClinicalStage.PHASE_II,
+                "stage": ClinicalStage.APPROVED,
                 "trials_evaluated": [
                     TrialDesignEvaluation(
                         trial_id="NCT04886804",
-                        design_type=TrialDesignType.SINGLE_ARM_EXPANSION,
-                        enrollment_count=132,
-                        sample_size_adequate=True,
+                        design_type=TrialDesignType.OPEN_LABEL_DOSE_ESCALATION,
+                        trial_phase=ClinicalStage.PHASE_I,
+                        enrollment_count=None,
+                        estimated_enrollment_count=554,
+                        sample_size_adequate=False,
                         comparator_arm=None,
                         blinding_method="Open-Label",
                         project_optimus_compliant=True,
                         randomized_dose_optimization=True,
                         biomarker_prospective=True,
                         adjudication=EndpointReviewType.BLINDED_INDEPENDENT_CENTRAL_REVIEW,
-                        execution_flags=["Randomized dose finding cohort (120mg vs 240mg) complies with Project Optimus"],
+                        execution_flags=[
+                            "Beamion LUNG-1 Phase 1a/1b multi-cohort study supporting FDA NDA 219042 accelerated approval (BICR primary endpoint in Cohorts 1, 2, 5).",
+                            "ClinicalTrials.gov lists 554 total estimated enrollment across solid tumor expansion cohorts.",
+                        ],
+                    ),
+                    TrialDesignEvaluation(
+                        trial_id="NCT06151574",
+                        design_type=TrialDesignType.RANDOMIZED_CONTROLLED_TRIAL,
+                        trial_phase=ClinicalStage.PHASE_III,
+                        enrollment_count=428,
+                        estimated_enrollment_count=428,
+                        sample_size_adequate=True,
+                        comparator_arm="Pembrolizumab + Platinum + Pemetrexed (Standard of Care)",
+                        blinding_method="Open-Label",
+                        project_optimus_compliant=True,
+                        randomized_dose_optimization=False,
+                        biomarker_prospective=True,
+                        adjudication=EndpointReviewType.BLINDED_INDEPENDENT_CENTRAL_REVIEW,
+                        execution_flags=[
+                            "Beamion LUNG-2 confirmatory Phase 3 RCT (active, not recruiting; primary outcome readout pending).",
+                        ],
                     ),
                 ],
                 "observed_outcomes": [
                     ObservedClinicalOutcome(
                         trial_id="NCT04886804",
-                        trial_title="Beamion LUNG-1: Phase 1b/2 Study of Zongertinib in HER2-mutant Advanced NSCLC",
-                        phase=ClinicalStage.PHASE_II,
-                        sample_size=132,
-                        population="Pretreated HER2-mutant advanced non-small cell lung cancer",
-                        biomarker_status="Activating HER2 kinase domain mutation (Exon 20 insertion, L755S, etc.)",
-                        orr_pct=73.8,
-                        cr_pct=2.3,
-                        dor_months=13.4,
+                        trial_title="Beamion LUNG-1 Cohort 1 (Previously Treated HER2 TKD-Mutant NSCLC, 120 mg QD)",
+                        phase=ClinicalStage.PHASE_I,
+                        sample_size=75,
+                        population="Previously treated advanced/metastatic HER2 TKD-mutant non-squamous NSCLC",
+                        biomarker_status="HER2 (ERBB2) tyrosine kinase domain activating mutation",
+                        orr_pct=71.0,
+                        cr_pct=6.0,
+                        dor_months=14.1,
                         pfs_months=12.4,
-                        pfs_hazard_ratio=None,
-                        os_months=None,
-                        cbr_pct=92.5,
-                        grade_3_plus_ae_pct=3.8,
-                        treatment_discontinuation_pct=2.9,
-                        dose_reduction_pct=8.5,
+                        grade_3_plus_ae_pct=17.0,
+                        treatment_discontinuation_pct=6.0,
+                        dose_reduction_pct=9.0,
                         endpoint_review=EndpointReviewType.BLINDED_INDEPENDENT_CENTRAL_REVIEW,
-                        source_citation="Beamion LUNG-1 Interim Analysis; Nature Cancer 2024; PMID:38718468",
-                        pmid="38718468",
+                        source_citation="Heymach JV et al. NEJM 2025; PMID:40293180; FDA HERNEXEOS NDA 219042",
+                        pmid="40293180",
+                    ),
+                    ObservedClinicalOutcome(
+                        trial_id="NCT04886804",
+                        trial_title="Beamion LUNG-1 Cohort 2 (First-Line HER2-Mutant NSCLC) & Cohort 4 (Active Brain Metastases)",
+                        phase=ClinicalStage.PHASE_I,
+                        sample_size=74,
+                        population="Treatment-naive HER2 TKD-mutant non-squamous NSCLC (Cohort 2 n=74; Cohort 4 active BM n=30)",
+                        biomarker_status="HER2 (ERBB2) tyrosine kinase domain activating mutation",
+                        orr_pct=76.0,
+                        cr_pct=11.0,
+                        dor_months=15.2,
+                        pfs_months=14.4,
+                        grade_3_plus_ae_pct=19.0,
+                        treatment_discontinuation_pct=6.0,
+                        dose_reduction_pct=9.0,
+                        endpoint_review=EndpointReviewType.BLINDED_INDEPENDENT_CENTRAL_REVIEW,
+                        source_citation="Heymach JV et al. NEJM 2026; DOI:10.1056/NEJMoa2516969; PMID:41985129",
+                        pmid="41985129",
                     ),
                 ],
-                "model_predictions": [
-                    ClinicalModelPrediction(
-                        parameter="Phase II to Phase III Conversion Probability",
-                        predicted_value=0.78,
-                        confidence_interval_low=0.70,
-                        confidence_interval_high=0.85,
-                        model_name="Bayesian Oncology Transition Model v2.4",
-                    ),
-                    ClinicalModelPrediction(
-                        parameter="Predicted Median PFS in Phase III Beamion LUNG-2",
-                        predicted_value=13.2,
-                        confidence_interval_low=10.5,
-                        confidence_interval_high=16.0,
-                    ),
-                ],
+                "model_predictions": [],
                 "expert_interpretations": [
                     ClinicalExpertInterpretation(
-                        topic="Dose Optimization & Project Optimus",
-                        consensus_view="Favorable dose optimization profile. 120 mg QD selected with minimal wild-type EGFR gastrointestinal toxicity.",
-                        regulatory_precedent="FDA Breakthrough Therapy Designation granted in 2023.",
-                        clinician_summary="Remarkable tolerability (only 3.8% Grade 3+ diarrhea) compares favorably against poziotinib (26%) and mobocertinib.",
+                        topic="Accelerated Approval & Confirmatory Phase 3 Status",
+                        consensus_view=(
+                            "High single-agent ORR in previously treated (71% NEJM / 75% FDA label N=71) and 1L (76% n=74 / N=72) HER2 TKD-mutant "
+                            "NSCLC plus 47% RANO-BM iORR in Cohort 4 active brain metastases (n=30) with low Grade >=3 diarrhea (2.8% FDA Table 3)."
+                        ),
+                        regulatory_precedent="FDA NDA 219042 Accelerated Approval (Aug 8, 2025 2L+; Feb 26, 2026 1L expansion).",
+                        clinician_summary="Demonstrates best-in-class mutant-selective efficacy and favorable GI tolerability; confirmatory Phase 3 Beamion LUNG-2 (NCT06151574) OS/PFS maturity awaited.",
                     ),
                 ],
                 "unknowns": [
-                    "Long-term overall survival and head-to-head superiority against T-DXd in 1L HER2-mutant NSCLC pending Phase 3 Beamion LUNG-2 readout.",
+                    "Confirmatory Phase 3 randomized progression-free and overall survival in Beamion LUNG-2 (NCT06151574) have not yet been reported.",
+                    "PIK3CA co-mutation effect on PFS in ER+/HER2-mutant breast cancer treated with zongertinib + fulvestrant is unknown (NCT07619066 not yet recruiting).",
                 ],
             },
 
-            # 3. Poziotinib (HM781-36B) — FDA Complete Response Letter (High Risk)
+            # 3. Poziotinib (HM781-36B) — FDA Complete Response Letter / Terminated Program
             "poziotinib": {
                 "name": "Poziotinib (HM781-36B)",
                 "stage": ClinicalStage.CRL,
@@ -812,7 +850,7 @@ class ClinicalDevelopmentIntelligenceEngine:
                     TrialDesignEvaluation(
                         trial_id="NCT03318939",
                         design_type=TrialDesignType.SINGLE_ARM_BASKET,
-                        enrollment_count=115,
+                        enrollment_count=90,
                         sample_size_adequate=False,
                         comparator_arm=None,
                         blinding_method="Open-Label",
@@ -820,30 +858,33 @@ class ClinicalDevelopmentIntelligenceEngine:
                         randomized_dose_optimization=False,
                         biomarker_prospective=True,
                         adjudication=EndpointReviewType.BLINDED_INDEPENDENT_CENTRAL_REVIEW,
-                        execution_flags=["FDA ODAC voted 9-4 that benefit did not outweigh risk", "CRL issued in Nov 2022"],
+                        execution_flags=[
+                            "ZENITH20 trial (NCT03318939, N=648 total; Cohort 2 HER2 exon 20 n=90) marked TERMINATED",
+                            "FDA ODAC voted 9-4 against benefit-risk (Sept 22, 2022); CRL issued Nov 25, 2022",
+                        ],
                     ),
                 ],
                 "observed_outcomes": [
                     ObservedClinicalOutcome(
                         trial_id="NCT03318939",
-                        trial_title="ZENITH20: Poziotinib in Patients with HER2 Exon 20 Mutant NSCLC",
+                        trial_title="ZENITH20 Cohort 2: Poziotinib 16 mg QD in Previously Treated HER2 Exon 20 Mutant NSCLC",
                         phase=ClinicalStage.PHASE_II,
-                        sample_size=115,
-                        population="Previously treated HER2 Exon 20 insertion NSCLC",
+                        sample_size=90,
+                        population="Previously treated HER2 Exon 20 insertion NSCLC (median 2 prior lines)",
                         biomarker_status="HER2 Exon 20 insertion",
                         orr_pct=27.8,
                         cr_pct=0.0,
                         dor_months=5.1,
                         pfs_months=5.5,
                         pfs_hazard_ratio=None,
-                        os_months=15.0,
-                        cbr_pct=68.0,
-                        grade_3_plus_ae_pct=26.0,
-                        treatment_discontinuation_pct=12.0,
-                        dose_reduction_pct=68.0,
+                        os_months=None,
+                        cbr_pct=70.0,
+                        grade_3_plus_ae_pct=25.6,
+                        treatment_discontinuation_pct=13.3,
+                        dose_reduction_pct=76.7,
                         endpoint_review=EndpointReviewType.BLINDED_INDEPENDENT_CENTRAL_REVIEW,
-                        source_citation="Le et al. JCO 2022; PMID:35235434",
-                        pmid="35235434",
+                        source_citation="Le X et al. JCO 2022; DOI:10.1200/JCO.21.01323; PMID:34843401",
+                        pmid="34843401",
                     ),
                 ],
                 "model_predictions": [
@@ -858,13 +899,13 @@ class ClinicalDevelopmentIntelligenceEngine:
                 "expert_interpretations": [
                     ClinicalExpertInterpretation(
                         topic="Regulatory Viability and ODAC Consensus",
-                        consensus_view="Unfavorable risk-benefit balance. 68% dose reduction rate and 26% severe diarrhea reflect a narrow therapeutic index.",
-                        regulatory_precedent="FDA CRL issued November 2022 following negative ODAC advisory panel vote.",
-                        clinician_summary="Single-arm trial design was deemed insufficient to justify accelerated approval given the marginal 27.8% ORR and severe toxicity.",
+                        consensus_view="Unfavorable risk-benefit balance. 76.7% dose reduction rate, 48.9% Grade >=3 rash, and 25.6% Grade >=3 diarrhea reflect a narrow therapeutic index.",
+                        regulatory_precedent="FDA ODAC voted 9-4 against approval (Sept 22, 2022); FDA CRL issued Nov 25, 2022; NCT03318939 terminated.",
+                        clinician_summary="Single-arm trial design was deemed insufficient to justify accelerated approval given the marginal 27.8% ORR, 5.1-month DOR, and severe toxicity.",
                     ),
                 ],
                 "unknowns": [
-                    "Whether altered intermittent dosing regimens can sufficiently widen therapeutic window without compromising efficacy.",
+                    "Whether altered intermittent or split-dosing regimens (e.g., Cohort 5) could establish a positive benefit-risk ratio in a randomized trial remains unverified after program termination.",
                 ],
             },
 
@@ -886,6 +927,19 @@ class ClinicalDevelopmentIntelligenceEngine:
                         adjudication=EndpointReviewType.BLINDED_INDEPENDENT_CENTRAL_REVIEW,
                         execution_flags=["Pivotal Phase 3 ExteNET trial"],
                     ),
+                    TrialDesignEvaluation(
+                        trial_id="NCT01808573",
+                        design_type=TrialDesignType.RANDOMIZED_CONTROLLED_TRIAL,
+                        enrollment_count=621,
+                        sample_size_adequate=True,
+                        comparator_arm="Lapatinib + Capecitabine",
+                        blinding_method="Open-Label",
+                        project_optimus_compliant=False,
+                        randomized_dose_optimization=False,
+                        biomarker_prospective=True,
+                        adjudication=EndpointReviewType.BLINDED_INDEPENDENT_CENTRAL_REVIEW,
+                        execution_flags=["Pivotal Phase 3 NALA trial in 3L+ HER2+ MBC"],
+                    ),
                 ],
                 "observed_outcomes": [
                     ObservedClinicalOutcome(
@@ -904,8 +958,24 @@ class ClinicalDevelopmentIntelligenceEngine:
                         treatment_discontinuation_pct=16.8,
                         dose_reduction_pct=31.2,
                         endpoint_review=EndpointReviewType.BLINDED_INDEPENDENT_CENTRAL_REVIEW,
-                        source_citation="Chan et al. Lancet Oncology 2016; PMID:26874378",
-                        pmid="26874378",
+                        source_citation="Chan et al. Lancet Oncology 2016 (PMID:26874901); Martin et al. 2017 (PMID:29146401)",
+                        pmid="26874901",
+                    ),
+                    ObservedClinicalOutcome(
+                        trial_id="NCT01808573",
+                        trial_title="NALA: Neratinib + Capecitabine vs Lapatinib + Capecitabine in >=2L HER2+ MBC",
+                        phase=ClinicalStage.PHASE_III,
+                        sample_size=621,
+                        population="Previously treated HER2+ metastatic breast cancer (>=2 prior HER2-directed regimens)",
+                        biomarker_status="HER2-positive (central confirmation)",
+                        orr_pct=32.8,
+                        dor_months=8.5,
+                        pfs_hazard_ratio=0.76,
+                        os_hazard_ratio=0.88,
+                        grade_3_plus_ae_pct=24.0,
+                        endpoint_review=EndpointReviewType.BLINDED_INDEPENDENT_CENTRAL_REVIEW,
+                        source_citation="Saura et al. JCO 2020; DOI:10.1200/JCO.20.00147; PMID:32678716",
+                        pmid="32678716",
                     ),
                 ],
                 "model_predictions": [
@@ -917,13 +987,13 @@ class ClinicalDevelopmentIntelligenceEngine:
                 "expert_interpretations": [
                     ClinicalExpertInterpretation(
                         topic="Gastrointestinal Toxicity Management",
-                        consensus_view="Mandatory loperamide prophylaxis required. 40% Grade 3 diarrhea in pivotal trial remains a significant compliance barrier.",
-                        regulatory_precedent="FDA Approval granted with boxed warning / guidance on antidiarrheal prophylaxis.",
-                        clinician_summary="Benefit concentrated primarily in hormone receptor-positive HER2+ subset; real-world adherence impacted by tolerability.",
+                        consensus_view="Antidiarrheal prophylaxis or 2-week dose escalation (CONTROL NCT02400476: Grade >=3 diarrhea lowered to 13%) required to mitigate 40% Grade 3 diarrhea observed without prophylaxis.",
+                        regulatory_precedent="FDA NDA 208051 approval for extended adjuvant early BC and N+C in 3L+ mBC.",
+                        clinician_summary="Benefit concentrated primarily in hormone receptor-positive HER2+ subset; tolerability improved with DE1 schedule.",
                     ),
                 ],
                 "unknowns": [
-                    "Long-term compliance in real-world community oncology without aggressive antidiarrheal protocol adherence.",
+                    "Long-term compliance in real-world community oncology without protocolized dose-escalation or prophylaxis adherence.",
                 ],
             },
 

@@ -10,14 +10,18 @@ const navigationMocks = vi.hoisted(() => ({
   search: "",
 }));
 
-vi.mock("next/navigation", () => ({
-  usePathname: () => "/discover",
-  useRouter: () => ({
+vi.mock("next/navigation", () => {
+  const router = {
     push: navigationMocks.push,
     replace: navigationMocks.replace,
     refresh: navigationMocks.refresh,
-  }),
-  useSearchParams: () => new URLSearchParams(navigationMocks.search),
-}));
+  };
+
+  return {
+    usePathname: () => "/discover",
+    useRouter: () => router,
+    useSearchParams: () => new URLSearchParams(navigationMocks.search),
+  };
+});
 
 export { navigationMocks };

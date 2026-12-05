@@ -150,8 +150,10 @@ def test_evidence_and_history_preserve_cutoff_and_provenance() -> None:
     assert evidence.cutoff.isoformat() == "2024-01-01"
     assert evidence.status in {
         IntelligenceValueStatus.AVAILABLE,
-        IntelligenceValueStatus.UNKNOWN,
+        IntelligenceValueStatus.NOT_YET_INGESTED,
     }
+    if evidence.status == IntelligenceValueStatus.NOT_YET_INGESTED:
+        assert evidence.reason
     assert all(item.source_id and item.temporal_validity for item in evidence.evidence)
 
     history_response = client.get(
@@ -171,7 +173,10 @@ def test_unknown_asset_and_malformed_path_are_rejected() -> None:
     assert client.get("/api/assets/zongertinib/biology?cutoff=not-a-date").status_code == 422
 
 
-def test_missing_profile_data_remains_unknown() -> None:
+def test_missing_profile_data_remains_unknown(monkeypatch) -> None:
+    from app.opportunity_engine import core_api
+
+    monkeypatch.setattr(core_api, "_LICENSING_ASSET_IDS", {})
     response = client.get("/api/assets/neratinib/licensing")
     assert response.status_code == 200
     result = AssetDomainResponse[dict].model_validate(response.json())

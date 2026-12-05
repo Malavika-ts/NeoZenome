@@ -158,9 +158,9 @@ def test_never_infer_clinical_cns_efficacy_solely_from_physicochemical(
 ) -> None:
     """
     CRITICAL RULE:
-    Never infer clinical CNS efficacy solely from physicochemical properties.
-    If an asset only has in vitro or physicochemical/mechanistic predictions,
-    the CNS Activity Score MUST BE 0.0, and a strict warning must be recorded.
+    Never infer CNS activity solely from physicochemical properties. If an asset
+    has no intracranial response or CNS progression outcomes, its activity score
+    remains unavailable and a strict warning is recorded.
     """
     physchem_only_obs = [
         RawCNSObservation(
@@ -191,8 +191,7 @@ def test_never_infer_clinical_cns_efficacy_solely_from_physicochemical(
         custom_observations=physchem_only_obs,
     )
 
-    # CNS Activity Score MUST BE 0.0 because no animal or human efficacy data exists!
-    assert profile.cns_activity_score == 0.0
+    assert profile.cns_activity_score is None
     assert profile.clinical_cns_efficacy_inferred_solely_from_physicochemical is False
 
     # Warning must be explicitly recorded
@@ -313,7 +312,7 @@ def test_api_cns_evaluate_custom(client: TestClient) -> None:
     assert resp.status_code == 200
     data = resp.json()["profile"]
     assert data["cns_exposure_score"] >= 40.0
-    assert data["cns_activity_score"] == 0.0  # Invariant: no animal or clinical efficacy provided!
+    assert data["cns_activity_score"] is None
 
 
 def test_api_cns_raw_observations(client: TestClient) -> None:
@@ -324,3 +323,23 @@ def test_api_cns_raw_observations(client: TestClient) -> None:
     types = [o["parameter_type"] for o in data]
     assert "kp_uu" in types
     assert "intracranial_response" in types
+
+
+def test_zongertinib_cns_scores_are_unavailable_without_verified_observations(
+    cns_engine: CNSIntelligenceEngine,
+) -> None:
+    profile = cns_engine.get_benchmark_profile("zongertinib")
+    assert len(profile.raw_observations) == 1
+    assert profile.raw_observations[0].pmid == "41985129"
+    assert profile.raw_observations[0].normalized_value == 47.0
+    # Preclinical/CSF exposure PK (Kp,uu, Cu,brain) is not verified -> remains unavailable (None)
+    assert profile.cns_exposure_score is None
+    assert profile.cns_activity_score == 28.0
+    assert profile.cns_translational_confidence == 0.95
+
+    # Uncharacterized asset without any CNS observations must have all scores unavailable
+    empty = cns_engine.evaluate_asset("novel-uncharacterized-cns")
+    assert empty.raw_observations == []
+    assert empty.cns_exposure_score is None
+    assert empty.cns_activity_score is None
+    assert empty.cns_translational_confidence is None

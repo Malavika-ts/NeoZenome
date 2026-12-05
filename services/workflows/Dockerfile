@@ -8,7 +8,7 @@ WORKDIR /app
 
 FROM base AS deps
 
-COPY apps/knowledge-service/requirements*.txt ./
+COPY services/workflows/requirements*.txt ./
 
 RUN pip install \
     --upgrade pip \
@@ -21,12 +21,12 @@ FROM deps AS runtime
 
 RUN useradd --create-home --uid 1000 rxos
 
-COPY apps/knowledge-service/app ./app
+COPY services/workflows/app ./app
 
 USER rxos
 
-EXPOSE 8091
+EXPOSE 8086
 
-ENV PORT=8091
+ENV PORT=8086
 
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]

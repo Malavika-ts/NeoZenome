@@ -1,11 +1,18 @@
 package config
 
-import "os"
+import (
+	"errors"
+	"os"
+	"strings"
+)
+
+const developmentJWTSecret = "change_this_dev_secret_before_deploying"
 
 // Config holds the gateway's runtime configuration, sourced entirely from
 // environment variables so the same image runs unmodified across
 // docker-compose, Kubernetes, and local dev.
 type Config struct {
+	Environment  string
 	Port         string
 	JWTSecret    string
 	AllowOrigins []string
@@ -24,8 +31,9 @@ type Config struct {
 
 func Load() Config {
 	return Config{
-		Port:      env("PORT", "8080"),
-		JWTSecret: env("JWT_SECRET", "change_this_dev_secret_before_deploying"),
+		Environment:  env("ENVIRONMENT", "development"),
+		Port:         env("PORT", "8080"),
+		JWTSecret:    env("JWT_SECRET", ""),
 		AllowOrigins: []string{
 			env("CORS_ALLOW_ORIGIN", "http://localhost:3000"),
 		},
@@ -40,6 +48,19 @@ func Load() Config {
 		AIServicesURL:        env("AI_SERVICES_URL", "http://ai-services:8090"),
 		KnowledgeServiceURL:  env("KNOWLEDGE_SERVICE_URL", "http://knowledge-service:8091"),
 	}
+}
+
+func (c Config) Validate() error {
+	if strings.TrimSpace(c.JWTSecret) == "" {
+		return errors.New("JWT_SECRET must be set")
+	}
+	if !strings.EqualFold(c.Environment, "production") && !strings.EqualFold(c.Environment, "prod") {
+		return nil
+	}
+	if c.JWTSecret == developmentJWTSecret || len([]byte(c.JWTSecret)) < 32 {
+		return errors.New("production JWT_SECRET must be a non-default secret of at least 32 bytes")
+	}
+	return nil
 }
 
 func env(key, fallback string) string {

@@ -124,25 +124,30 @@ class BiologyIntelligenceEngine:
                 if msg not in unknowns:
                     unknowns.append(msg)
 
-        # 4. Compute calibrated overall confidence
-        # Penalized by the number of missing dimensions
-        missing_count = sum(
-            1 for d in dimension_evals.values()
-            if d.state == EvaluationDimensionState.INSUFFICIENT_EVIDENCE
-        )
-        base_confidence = 0.95
-        confidence_penalty = missing_count * 0.08
-        overall_confidence = max(0.20, min(1.0, round(base_confidence - confidence_penalty, 2)))
+        if not obs_list:
+            unknowns.append("No source-validated biological observations are registered; scores and confidence are unavailable.")
+            lineages = {
+                name: lineage.model_copy(update={"calculated_value": None})
+                for name, lineage in lineages.items()
+            }
+            overall_confidence = None
+        else:
+            missing_count = sum(
+                1 for d in dimension_evals.values()
+                if d.state == EvaluationDimensionState.INSUFFICIENT_EVIDENCE
+            )
+            confidence_penalty = missing_count * 0.08
+            overall_confidence = max(0.20, min(1.0, round(0.95 - confidence_penalty, 2)))
 
         return BiologyIntelligenceProfile(
             asset_id=asset_id,
             asset_name=resolved_name,
-            biology_validation_score=round(bio_validation_score, 1),
-            potency_score=round(potency_score, 1),
-            selectivity_score=round(selectivity_score, 1),
-            biomarker_score=round(biomarker_score, 1),
-            mechanistic_confidence=round(mech_confidence, 2),
-            translational_readiness=round(trans_readiness, 1),
+            biology_validation_score=round(bio_validation_score, 1) if obs_list else None,
+            potency_score=round(potency_score, 1) if obs_list else None,
+            selectivity_score=round(selectivity_score, 1) if obs_list else None,
+            biomarker_score=round(biomarker_score, 1) if obs_list else None,
+            mechanistic_confidence=round(mech_confidence, 2) if obs_list else None,
+            translational_readiness=round(trans_readiness, 1) if obs_list else None,
             dimensions=dimension_evals,
             raw_observations=obs_list,
             lineages=lineages,
@@ -848,8 +853,8 @@ class BiologyIntelligenceEngine:
     def _load_canonical_benchmark_observations(self) -> Dict[str, List[RawBiologicalObservation]]:
         """Preloads empirical raw ground truth biological observations for canonical assets."""
         return {
-            # 1. Zongertinib (BI 1810631)
-            "zongertinib": [
+            # Unverified legacy values are retained only as an explicit audit trail.
+            "_unverified_demo_zongertinib": [
                 RawBiologicalObservation(
                     asset_id="zongertinib",
                     parameter_name="IC50_biochemical_HER2_WT",
@@ -989,6 +994,8 @@ class BiologyIntelligenceEngine:
                     nct_id="NCT04886804",
                 ),
             ],
+            # No source-validated quantitative observations are currently registered.
+            "zongertinib": [],
             # 2. Tucatinib (ONT-380)
             "tucatinib": [
                 RawBiologicalObservation(
@@ -1336,8 +1343,8 @@ class BiologyIntelligenceEngine:
                     raw_text_value="Adjuvant invasive disease-free survival benefit in ExteNET Phase 3 trial",
                     normalized_value=32.0,
                     unit="percent_efficacy_proxy",
-                    source_citation="Chan et al. Lancet Oncology 2016; PMID:26874378",
-                    pmid="26874378",
+                    source_citation="Chan et al. Lancet Oncology 2016; PMID:26874901",
+                    pmid="26874901",
                 ),
             ],
             # 5. OX-HER2-01 (Preclinical Academic Spinout)

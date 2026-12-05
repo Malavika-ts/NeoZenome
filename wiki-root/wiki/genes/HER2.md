@@ -1,8 +1,8 @@
 # Concept: HER2
 - **Category**: genes
 - **Entity ID**: 0564dde2-cbb8-572f-b6da-07042295e339
-- **Version**: 252
-- **Last Updated**: 2026-10-04T14:24:27.152334+00:00
+- **Version**: 336
+- **Last Updated**: 2026-12-05T12:25:40.196569+00:00
 - **Source**: pubmed (PMID123)
 
 ## Primary Summary

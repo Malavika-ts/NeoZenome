@@ -334,6 +334,7 @@ class IngestionOrchestrator:
                 from app.services.clinicaltrials_ingestion import ClinicalTrialsIngestionProcessor
 
                 processor = ClinicalTrialsIngestionProcessor()
+                await processor.run(job, self._persist_job_state)
             elif job.source == "regulatory":
                 from app.services.regulatory_ingestion import RegulatoryIngestionProcessor
 
@@ -345,7 +346,7 @@ class IngestionOrchestrator:
                 processor = PatentIngestionProcessor()
                 await processor.run(job, self._persist_job_state)
             else:
-                await self._simulate_ingestion(job)
+                raise ValueError(f"Unsupported ingestion source: {job.source}")
             if job.cancel_requested:
                 job.status = JobStatus.CANCELLED
                 self._metrics["ingestion.jobs_cancelled"] += 1
@@ -387,18 +388,6 @@ class IngestionOrchestrator:
             "Job rescheduled",
             extra={"job_id": job.job_id, "next_run_at": job.next_run_at.isoformat()},
         )
-
-    async def _simulate_ingestion(self, job: IngestionJob) -> None:
-        total = 10
-        job.progress.total_documents = total
-        for index in range(total):
-            if job.cancel_requested:
-                break
-            await asyncio.sleep(0.01)
-            job.progress.processed_documents += 1
-            job.progress.last_update = datetime.now(timezone.utc)
-            if index == 7 and job.retry_count == 0:
-                raise RuntimeError("temporary ingestion error")
 
     async def _persist_job_state(self, job: IngestionJob) -> None:
         acquire = (

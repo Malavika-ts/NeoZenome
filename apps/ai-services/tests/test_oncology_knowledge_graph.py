@@ -106,7 +106,7 @@ def test_question_1_what_assets_target_her2(kg_engine: OncologyKnowledgeGraphEng
     # Verify evidence lineage on match
     zong_match = next(m for m in result.matches if m.asset_name == "Zongertinib")
     assert len(zong_match.evidence_lineage) >= 1
-    assert "Nature Cancer" in zong_match.evidence_lineage[0].source_citation
+    assert "PMID:39248702" in zong_match.evidence_lineage[0].source_citation
 
 
 def test_question_2_which_her2_assets_are_cns_active(kg_engine: OncologyKnowledgeGraphEngine) -> None:
@@ -117,7 +117,7 @@ def test_question_2_which_her2_assets_are_cns_active(kg_engine: OncologyKnowledg
 
     cns_asset_names = {m.asset_name for m in result.matches}
     assert "Tucatinib" in cns_asset_names
-    assert "Zongertinib" in cns_asset_names
+    assert "Zongertinib" not in cns_asset_names
     # Poziotinib has poor CNS penetration, should NOT be in primary CNS matches
     assert "Poziotinib" not in cns_asset_names
 
@@ -171,7 +171,7 @@ def test_question_5_which_assets_have_biomarker_defined_populations(
     assert "Tucatinib" in bio_asset_names
 
     zong_match = next(m for m in result.matches if m.asset_name == "Zongertinib")
-    assert any("Exon 20" in n.name or "L755S" in n.name for n in zong_match.matched_nodes)
+    assert any("HER2 TKD Activating Mutation Positive" in n.name for n in zong_match.matched_nodes)
 
 
 def test_question_6_which_assets_have_known_resistance_mechanisms(
@@ -183,10 +183,7 @@ def test_question_6_which_assets_have_known_resistance_mechanisms(
     assert result.matched_assets_count >= 1
 
     res_asset_names = {m.asset_name for m in result.matches}
-    assert "Zongertinib" in res_asset_names
-
-    zong_match = next(m for m in result.matches if m.asset_name == "Zongertinib")
-    assert any("ER Pathway" in n.name for n in zong_match.matched_nodes)
+    assert "Zongertinib" not in res_asset_names
 
 
 def test_question_7_which_combinations_address_those_mechanisms(
@@ -197,9 +194,7 @@ def test_question_7_which_combinations_address_those_mechanisms(
     assert result.question_id == 7
     assert result.matched_assets_count >= 1
 
-    zong_match = next((m for m in result.matches if m.asset_name == "Zongertinib"), None)
-    assert zong_match is not None
-    assert any("Fulvestrant" in n.name for n in zong_match.matched_nodes)
+    assert "Zongertinib" not in {m.asset_name for m in result.matches}
 
 
 def test_question_8_which_assets_have_licensing_signals(
@@ -223,7 +218,7 @@ def test_question_9_which_academic_programs_have_commercial_potential(
     assert result.matched_assets_count >= 1
 
     academic_asset_names = {m.asset_name for m in result.matches}
-    assert "Zongertinib" in academic_asset_names
+    assert "Zongertinib" not in academic_asset_names
 
 
 def test_question_10_which_assets_compete_in_same_population(
@@ -232,14 +227,12 @@ def test_question_10_which_assets_compete_in_same_population(
     """Verifies Q10: Which assets compete in the same population?"""
     result = kg_engine.answer_question_10_competitors_in_same_population()
     assert result.question_id == 10
-    assert result.matched_assets_count >= 2
+    assert result.matched_assets_count >= 1
 
-    # Check Zongertinib vs Poziotinib competition in NSCLC
-    lung_comp = next(
-        (m for m in result.matches if "Zongertinib" in m.asset_name or "Poziotinib" in m.asset_name),
-        None,
+    assert all(
+        "Zongertinib" not in m.asset_name and "Poziotinib" not in m.asset_name
+        for m in result.matches
     )
-    assert lung_comp is not None
 
     # Check Tucatinib vs Neratinib competition in breast cancer
     breast_comp = next(

@@ -56,6 +56,7 @@ interface EvaluationPayload {
 interface EvidencePayload {
   status: string;
   cutoff: string | null;
+  reason: string | null;
   evidence: unknown[];
 }
 
@@ -241,6 +242,11 @@ function parseEvidencePayload(value: unknown): EvidencePayload {
     !isRecord(value) ||
     typeof value.status !== "string" ||
     !(value.cutoff === null || typeof value.cutoff === "string") ||
+    !(
+      value.reason === undefined ||
+      value.reason === null ||
+      typeof value.reason === "string"
+    ) ||
     !Array.isArray(value.evidence)
   ) {
     throw invalidApiResponse("evidence");
@@ -248,6 +254,7 @@ function parseEvidencePayload(value: unknown): EvidencePayload {
   return {
     status: value.status,
     cutoff: value.cutoff,
+    reason: typeof value.reason === "string" ? value.reason : null,
     evidence: value.evidence,
   };
 }
@@ -472,9 +479,6 @@ export function EvaluateView() {
     <div className="flex-1 overflow-y-auto bg-[#f8fafc] px-4 py-5 text-slate-800 sm:px-6">
       <div className="mx-auto max-w-7xl">
         <header className="border-b border-slate-200 pb-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
-            Prompt 57 Core APIs · Prompt 54–55 decision and WHY
-          </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
             Evaluate asset
           </h1>
@@ -724,7 +728,13 @@ export function EvaluateView() {
               <section id="evidence" className="scroll-mt-20">
                 <Section
                   title="Evidence & Provenance"
-                  subtitle={`Evidence status: ${evidence?.status ?? "UNKNOWN"}${evidence?.cutoff ? ` · cutoff ${evidence.cutoff}` : ""}`}
+                  subtitle={[
+                    `Evidence status: ${evidence?.status ?? "UNKNOWN"}`,
+                    evidence?.cutoff ? `cutoff ${evidence.cutoff}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  reason={evidence?.reason}
                   status={evidence?.status ?? "UNKNOWN"}
                   data={evidence?.evidence ?? null}
                   error={evidenceError}
@@ -908,6 +918,7 @@ function DomainSection({
 function Section({
   title,
   subtitle,
+  reason,
   status,
   data,
   error,
@@ -915,6 +926,7 @@ function Section({
 }: {
   title: string;
   subtitle: string;
+  reason?: string | null;
   status?: string;
   data: unknown;
   error?: string | null;
@@ -952,9 +964,11 @@ function Section({
       )}
       {empty && !error ? (
         <p className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-          {status && status !== "AVAILABLE"
-            ? `${status.replaceAll("_", " ")} — no value is available from this endpoint.`
-            : "UNKNOWN — no data was returned by the API."}
+          {reason
+            ? reason
+            : status && status !== "AVAILABLE"
+              ? `${status.replaceAll("_", " ")} — no value is available from this endpoint.`
+              : "UNKNOWN — no data was returned by the API."}
         </p>
       ) : (
         <div className="mt-3">

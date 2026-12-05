@@ -275,9 +275,6 @@ export function DecisionReportView() {
     <div className="flex-1 overflow-y-auto bg-[#f8fafc] px-4 py-5 text-slate-800 sm:px-6">
       <div className="mx-auto max-w-6xl">
         <header className="border-b border-slate-200 pb-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
-            Prompt 68 · Decision report
-          </p>
           <h1 className="mt-1 text-2xl font-bold text-slate-900">
             Asset Decision Report
           </h1>

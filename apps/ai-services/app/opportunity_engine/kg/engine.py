@@ -414,7 +414,7 @@ class OncologyKnowledgeGraphEngine:
                             for t in phase_1_2_trials
                         ],
                         evidence_lineage=trial_evidence,
-                        explanation=f"{asset.name} has documented clinical activity across Phase I/II trials: {[t.name for t in phase_1_2_trials]}.",
+                        explanation=f"{asset.name} has a Phase I/II trial registry record: {[t.name for t in phase_1_2_trials]}. Registry records alone do not establish clinical outcomes.",
                     )
                 )
 
@@ -760,6 +760,7 @@ class OncologyKnowledgeGraphEngine:
         n_mut_l755s = self.add_node(KGNodeType.MUTATION, "MUT:L755S", "HER2 L755S", "ERBB2 L755S Point Mutation", {"type": "Kinase domain activating"})
         n_mut_ex20 = self.add_node(KGNodeType.MUTATION, "MUT:EXON20", "HER2 Exon 20 insertion", "ERBB2 Exon 20 insertion (Y772_A775dup)", {"type": "Insertion activating"})
         n_mut_v777l = self.add_node(KGNodeType.MUTATION, "MUT:V777L", "HER2 V777L", "ERBB2 V777L Point Mutation", {"type": "Extracellular/TKD activating"})
+        n_mut_her2_tkd = self.add_node(KGNodeType.MUTATION, "MUT:HER2_TKD_ACTIVATING", "HER2 TKD Activating Mutations", "Activating mutations in the HER2 tyrosine kinase domain", {})
 
         # Nodes: Pathways
         n_path_rtk = self.add_node(KGNodeType.PATHWAY, "PATH:MAPK", "MAPK / ERK Signaling", "Mitogen-Activated Protein Kinase Pathway", {"type": "Proliferation"})
@@ -770,25 +771,26 @@ class OncologyKnowledgeGraphEngine:
         n_dis_nsclc = self.add_node(KGNodeType.DISEASE, "DIS:NSCLC", "Non-Small Cell Lung Cancer", "NSCLC Adenocarcinoma", {})
         n_dis_breast = self.add_node(KGNodeType.DISEASE, "DIS:BREAST", "Metastatic Breast Cancer", "Breast Carcinoma", {})
         n_dis_crc = self.add_node(KGNodeType.DISEASE, "DIS:CRC", "Colorectal Cancer", "Metastatic Colorectal Cancer", {})
-        n_ind_her2_nsclc = self.add_node(KGNodeType.INDICATION, "IND:HER2_NSCLC", "HER2-Mutated Advanced NSCLC", "HER2 TKD Mutant Metastatic NSCLC", {})
+        n_ind_her2_nsclc = self.add_node(KGNodeType.INDICATION, "IND:HER2_NSCLC", "HER2 TKD Activating Mutation-Positive NSCLC", "Unresectable or metastatic non-squamous NSCLC with HER2 activating mutations", {})
         n_ind_her2_bc = self.add_node(KGNodeType.INDICATION, "IND:HER2_MBC", "HER2+ Metastatic Breast Cancer", "HER2 Overexpressing or Mutant mBC", {})
 
         # Nodes: Biomarkers
         n_bio_ex20 = self.add_node(KGNodeType.BIOMARKER, "BIO:EXON20", "ERBB2 Exon 20 Insertion Positive", "HER2 Exon 20 Insertion Biomarker", {"technology": "NGS / ctDNA"})
+        n_bio_her2_tkd = self.add_node(KGNodeType.BIOMARKER, "BIO:HER2_TKD_ACTIVATING", "HER2 TKD Activating Mutation Positive", "HER2 tyrosine kinase domain activating mutation biomarker", {})
         n_bio_l755s = self.add_node(KGNodeType.BIOMARKER, "BIO:L755S", "HER2 L755S Mutation Positive", "HER2 L755S Biomarker", {"technology": "NGS / ctDNA"})
         n_bio_her2_pos = self.add_node(KGNodeType.BIOMARKER, "BIO:HER2_AMP", "HER2 Overexpression (IHC 3+ / FISH+)", "HER2 Amplification Biomarker", {"technology": "IHC / FISH"})
 
         # Nodes: Patient Populations
-        n_pop_her2_nsclc = self.add_node(KGNodeType.PATIENT_POPULATION, "POP:HER2_NSCLC_PRETREATED", "Pretreated HER2 TKD-Mutant NSCLC", "Adults with advanced NSCLC harboring HER2 aberrations after platinum doublet", {})
+        n_pop_her2_nsclc = self.add_node(KGNodeType.PATIENT_POPULATION, "POP:HER2_NSCLC_LABEL", "HER2 TKD Activating Mutation-Positive Non-Squamous NSCLC", "Adults with unresectable or metastatic non-squamous NSCLC with HER2 activating mutations", {})
         n_pop_her2_bc_cns = self.add_node(KGNodeType.PATIENT_POPULATION, "POP:HER2_BC_CNS", "HER2+ Metastatic Breast Cancer with Brain Metastases", "HER2+ mBC with active or stable brain lesions", {})
 
         # Nodes: Trials
-        n_trial_beamion = self.add_node(KGNodeType.TRIAL, "TRIAL:NCT04886804", "Beamion LUNG-1 (NCT04886804)", "A Phase Ia/Ib Trial of Oral BI 1810631 Monotherapy in Advanced Solid Tumors", {"phase": "Phase 1/Phase 2", "status": "ACTIVE"})
+        n_trial_beamion = self.add_node(KGNodeType.TRIAL, "TRIAL:NCT04886804", "Beamion LUNG-1 (NCT04886804)", "Phase I registry record for oral BI 1810631 in advanced solid tumors; registry design is not an outcome report", {"phase": "Phase I", "enrollment_status": "See current registry"})
         n_trial_her2climb = self.add_node(KGNodeType.TRIAL, "TRIAL:NCT02614794", "HER2CLIMB (NCT02614794)", "A Study of Tucatinib vs. Placebo in HER2+ Breast Cancer", {"phase": "Phase 2/Phase 3", "status": "COMPLETED"})
         n_trial_zenith20 = self.add_node(KGNodeType.TRIAL, "TRIAL:NCT03318939", "ZENITH20 (NCT03318939)", "Poziotinib in Pretreated NSCLC with HER2 Exon 20 Insertion", {"phase": "Phase 2", "status": "COMPLETED"})
 
         # Nodes: Publications
-        n_pub_nature = self.add_node(KGNodeType.PUBLICATION, "PUB:PMID38718468", "Wilding et al. Nature Cancer 2024", "Selective HER2 oncogenic mutant inhibition by BI 1810631 (Zongertinib)", {"journal": "Nature Cancer", "year": 2024})
+        n_pub_nature = self.add_node(KGNodeType.PUBLICATION, "PUB:PMID39248702", "Wilding et al. Cancer Discovery 2025", "Zongertinib (BI 1810631), an irreversible HER2 TKI", {"journal": "Cancer Discovery", "year": 2025})
         n_pub_nejm = self.add_node(KGNodeType.PUBLICATION, "PUB:PMID31825569", "Murthy et al. NEJM 2020", "Tucatinib, Trastuzumab, and Capecitabine for HER2-Positive Metastatic Breast Cancer", {"journal": "NEJM", "year": 2020})
 
         # Nodes: Companies & Institutions
@@ -800,20 +802,16 @@ class OncologyKnowledgeGraphEngine:
         n_inst_mdanderson = self.add_node(KGNodeType.INSTITUTION, "INST:MDANDERSON", "MD Anderson Cancer Center", "University of Texas MD Anderson Cancer Center", {})
 
         # Nodes: Resistance Mechanisms & Combinations
-        n_res_er = self.add_node(KGNodeType.RESISTANCE_MECHANISM, "RES:ER_PATHWAY", "ER Pathway Adaptation / ESR1 Upregulation", "Transcriptional adaptation via estrogen receptor pathway", {})
         n_res_c805s = self.add_node(KGNodeType.RESISTANCE_MECHANISM, "RES:C805S", "HER2 C805S Gatekeeper Mutation", "Acquired mutation at covalent cysteine residue C805", {})
-        n_comb_fulvestrant = self.add_node(KGNodeType.COMBINATION, "COMB:ZONG_FULV", "Zongertinib + Fulvestrant", "Selective HER2 TKI combined with Selective Estrogen Receptor Degrader", {})
         n_comb_her2climb = self.add_node(KGNodeType.COMBINATION, "COMB:TUC_TRAST_CAPE", "Tucatinib + Trastuzumab + Capecitabine", "Dual HER2 blockade with antimetabolite chemotherapy", {})
 
         # Nodes: Patents & Licenses & Regulatory Events
-        n_pat_zong = self.add_node(KGNodeType.PATENT, "PAT:US11814374", "US 11,814,374 (Zongertinib)", "Covalent HER2 kinase inhibitors sparing wild-type EGFR", {"claim_type": "COMPOSITION_OF_MATTER", "expiry": "2040-12-10"})
         n_pat_tuc = self.add_node(KGNodeType.PATENT, "PAT:US8648075", "US 8,648,075 (Tucatinib)", "Substituted pyrimidinyl-pyridinyl compounds as kinase inhibitors", {"claim_type": "COMPOSITION_OF_MATTER", "expiry": "2031-08-22"})
         n_pat_pozi = self.add_node(KGNodeType.PATENT, "PAT:US8188085", "US 8,188,085 (Poziotinib)", "Quinazoline derivatives as kinase inhibitors", {"claim_type": "COMPOSITION_OF_MATTER", "expiry": "2030-03-14"})
-        n_lic_zong = self.add_node(KGNodeType.LICENSE, "LIC:BOEHRINGER_INTERNAL", "Boehringer Proprietary Pipeline", "Wholly owned internal development program", {"status": "NO_PUBLIC_SIGNAL"})
         n_lic_tuc = self.add_node(KGNodeType.LICENSE, "LIC:SEAGEN_PFIZER", "Pfizer / Seagen Acquisition Rights", "Commercialized under Seagen / Pfizer worldwide license", {"status": "PARTNERED"})
         n_lic_pozi = self.add_node(KGNodeType.LICENSE, "LIC:HANMI_REVERSION", "Hanmi Poziotinib Reversion", "Rights reverted to Hanmi; available for out-licensing", {"status": "AVAILABLE"})
         n_reg_tuc_appr = self.add_node(KGNodeType.REGULATORY_EVENT, "REG:TUC_FDA_APPR", "FDA Approval of Tukysa (NDA 213051)", "Full approval under Project Orbis in HER2+ mBC", {"authority": "FDA", "date": "2020-04-17"})
-        n_reg_zong_btd = self.add_node(KGNodeType.REGULATORY_EVENT, "REG:ZONG_BTD", "FDA Breakthrough Therapy for Zongertinib", "BTD granted in pretreated HER2 TKD-mutant NSCLC", {"authority": "FDA", "date": "2024-04-18"})
+        n_reg_zong_approval = self.add_node(KGNodeType.REGULATORY_EVENT, "REG:ZONG_ACCELERATED_APPROVAL", "FDA Accelerated Approval of HERNEXEOS (zongertinib)", "Accelerated approval for the labeled HER2 TKD activating mutation-positive non-squamous NSCLC population", {"authority": "FDA", "approval_type": "Accelerated approval"})
         n_reg_pozi_crl = self.add_node(KGNodeType.REGULATORY_EVENT, "REG:POZI_FDA_CRL", "FDA Complete Response Letter for Poziotinib", "CRL issued following ODAC 9-4 vote citing marginal benefit-risk", {"authority": "FDA", "date": "2022-11-24"})
 
         # ==============================================================================
@@ -827,10 +825,9 @@ class OncologyKnowledgeGraphEngine:
             "Zongertinib (BI 1810631)",
             {
                 "selectivity_profile": "MUTANT_SELECTIVE",
-                "cns_active": True,
-                "cns_data": {"brain_plasma_ratio": 0.42, "intracranial_orr": "41.2%"},
-                "licensing_status": "NO_PUBLIC_LICENSING_SIGNAL",
-                "academic_origin": "Boehringer Ingelheim Regional Center Vienna (RCV)",
+                "indication_status": "FDA accelerated approval",
+                "cns_evidence_status": "INSUFFICIENT_EVIDENCE",
+                "licensing_status": "UNKNOWN",
             },
             node_id=zong_id,
         )
@@ -838,33 +835,39 @@ class OncologyKnowledgeGraphEngine:
         ev_zong_nat = [
             EdgeEvidenceProvenance(
                 evidence_type="LITERATURE",
-                source_citation="Wilding et al. Nature Cancer 2024; PMID:38718468",
-                source_url="https://doi.org/10.1038/s43018-024-00778-5",
+                source_citation="Wilding et al. Cancer Discovery 2025; PMID:39248702",
+                source_url="https://pubmed.ncbi.nlm.nih.gov/39248702/",
+                confidence=0.9,
+            )
+        ]
+        ev_zong_fda = [
+            EdgeEvidenceProvenance(
+                evidence_type="REGULATORY",
+                source_citation="FDA prescribing information, HERNEXEOS (zongertinib), NDA 219042",
+                source_url="https://api.fda.gov/drug/label.json?search=openfda.brand_name:%22HERNEXEOS%22&limit=1",
                 confidence=1.0,
             )
         ]
 
         # Edges for Zongertinib across all relationship types
-        self.add_edge(n_asset_zong.id, KGRelationshipType.TARGETS, n_her2_target.id, 1.0, {"potency_ic50_nm": 2.4}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.INVOLVES_GENE, n_erbb2_gene.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.HARBORS_MUTATION, n_mut_ex20.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.HARBORS_MUTATION, n_mut_l755s.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.HARBORS_MUTATION, n_mut_v777l.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.MODULATES_PATHWAY, n_path_rtk.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.TREATS_DISEASE, n_dis_nsclc.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.INDICATED_FOR, n_ind_her2_nsclc.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.STRATIFIED_BY_BIOMARKER, n_bio_ex20.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.STRATIFIED_BY_BIOMARKER, n_bio_l755s.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.ENROLLS_POPULATION, n_pop_her2_nsclc.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.EVALUATED_IN_TRIAL, n_trial_beamion.id, 1.0, {"phase": "Phase 1/Phase 2"}, ev_zong_nat)
+        self.add_edge(n_asset_zong.id, KGRelationshipType.TARGETS, n_her2_target.id, 1.0, {}, ev_zong_nat)
+        self.add_edge(n_asset_zong.id, KGRelationshipType.INVOLVES_GENE, n_erbb2_gene.id, 1.0, {}, ev_zong_fda)
+        self.add_edge(n_asset_zong.id, KGRelationshipType.HARBORS_MUTATION, n_mut_her2_tkd.id, 1.0, {}, ev_zong_fda)
+        self.add_edge(n_asset_zong.id, KGRelationshipType.TREATS_DISEASE, n_dis_nsclc.id, 1.0, {}, ev_zong_fda)
+        self.add_edge(n_asset_zong.id, KGRelationshipType.INDICATED_FOR, n_ind_her2_nsclc.id, 1.0, {}, ev_zong_fda)
+        self.add_edge(n_asset_zong.id, KGRelationshipType.STRATIFIED_BY_BIOMARKER, n_bio_her2_tkd.id, 1.0, {}, ev_zong_fda)
+        self.add_edge(n_asset_zong.id, KGRelationshipType.ENROLLS_POPULATION, n_pop_her2_nsclc.id, 1.0, {}, ev_zong_fda)
+        self.add_edge(n_asset_zong.id, KGRelationshipType.EVALUATED_IN_TRIAL, n_trial_beamion.id, 1.0, {"record_type": "registry design; no outcomes asserted"}, [
+            EdgeEvidenceProvenance(
+                evidence_type="TRIAL_REGISTRY",
+                source_citation="ClinicalTrials.gov, NCT04886804; Phase I registry record",
+                source_url="https://clinicaltrials.gov/study/NCT04886804",
+                confidence=1.0,
+            )
+        ])
         self.add_edge(n_asset_zong.id, KGRelationshipType.REPORTED_IN_PUB, n_pub_nature.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.DEVELOPED_BY_COMPANY, n_comp_boehringer.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.ORIGINATED_AT_INSTITUTION, n_inst_rcv.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.ACQUIRES_RESISTANCE, n_res_er.id, 0.95, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.OVERCOMES_RESISTANCE_VIA, n_comb_fulvestrant.id, 0.95, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.COVERED_BY_PATENT, n_pat_zong.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.SUBJECT_TO_LICENSE, n_lic_zong.id, 1.0, {}, ev_zong_nat)
-        self.add_edge(n_asset_zong.id, KGRelationshipType.GOVERNED_BY_REGULATORY_EVENT, n_reg_zong_btd.id, 1.0, {}, ev_zong_nat)
+        self.add_edge(n_asset_zong.id, KGRelationshipType.DEVELOPED_BY_COMPANY, n_comp_boehringer.id, 1.0, {}, ev_zong_fda)
+        self.add_edge(n_asset_zong.id, KGRelationshipType.GOVERNED_BY_REGULATORY_EVENT, n_reg_zong_approval.id, 1.0, {}, ev_zong_fda)
 
         # ==============================================================================
         # Asset 2: Tucatinib (Tukysa)
@@ -994,22 +997,6 @@ class OncologyKnowledgeGraphEngine:
         # ==============================================================================
         # Competitor Cross-Edges
         # ==============================================================================
-        ev_comp_lung = [
-            EdgeEvidenceProvenance(
-                evidence_type="LITERATURE",
-                source_citation="Comparative competitive analysis in HER2 Exon 20 insertion NSCLC",
-                confidence=1.0,
-            )
-        ]
-        self.add_edge(
-            n_asset_zong.id,
-            KGRelationshipType.COMPETES_WITH,
-            n_asset_pozi.id,
-            1.0,
-            {"shared_population": "HER2 Exon 20 insertion metastatic NSCLC"},
-            ev_comp_lung,
-        )
-
         ev_comp_breast = [
             EdgeEvidenceProvenance(
                 evidence_type="LITERATURE",

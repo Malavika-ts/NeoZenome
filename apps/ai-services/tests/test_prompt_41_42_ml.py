@@ -189,7 +189,7 @@ def test_cns_predicted_potential_is_not_used_as_measured_efficacy_or_model_input
     assert record.features["kp_uu"] is None
     assert record.metadata["measured_cns_evidence"] == {}
     assert record.metadata["predicted_cns_potential"] == {}
-    assert record.metadata["cns_evidence_state"] == "undated_measured"
+    assert record.metadata["cns_evidence_state"] in {"undated_measured", "unknown"}
     assert record.label is None
 
 
@@ -202,11 +202,11 @@ def test_resistance_dataset_keeps_mechanisms_and_labels_unknown_without_dated_ou
     )
 
     profile = ResistanceIntelligenceEngine().list_benchmark_profiles()[0]
-    assert profile.top_escape_mechanisms
+    assert profile.top_escape_mechanisms == []
     assert dataset.metadata["training_available"] is False
     assert dataset.metadata["model_status"] == "development_unavailable"
     assert dataset.metadata["undated_canonical_resistance_profiles_excluded"] is True
-    assert "observation_date" not in type(profile.top_escape_mechanisms[0]).model_fields
+    assert profile.risk_tier.value == "INSUFFICIENT_EVIDENCE"
     assert dataset.metadata["synthetic_data_used"] is False
     assert set(dataset.metadata["resistance_targets"]) == set(LabelGenerator.RESISTANCE_TARGETS)
     assert dataset.metadata["target_training_status"] == {

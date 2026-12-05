@@ -57,24 +57,25 @@ def test_asset_patient_match_answers_who_benefits_most(
     """
     Verifies that querying an asset answers:
     'Which patients are most likely to benefit from this asset?'
-    yielding Best, Secondary, and Excluded populations with scores and confidence.
+    yielding supported population boundaries and an unavailable score when no
+    validated matching model is present.
     """
     profile = patient_match_engine.get_asset_patient_match("zongertinib")
 
     assert profile.asset_id == "zongertinib"
     assert "Zongertinib" in profile.asset_name
-    assert profile.patient_match_score >= 85.0
-    assert 0.0 <= profile.confidence <= 1.0
+    assert profile.patient_match_score is None
+    assert profile.confidence is None
 
     # Best Patient Population
     assert profile.best_patient_population.tier == PopulationTier.BEST
     assert "HER2" in profile.best_patient_population.biomarker
-    assert "HER2 Exon 20 insertion" in profile.best_patient_population.mutation or "L755S" in profile.best_patient_population.mutation
+    assert profile.best_patient_population.mutation == "HER2 (ERBB2) tyrosine kinase domain activating mutation"
     assert len(profile.best_patient_population.evidence_citations) > 0
 
     # Secondary Patient Population
     assert profile.secondary_patient_population.tier == PopulationTier.SECONDARY
-    assert "Breast Cancer" in profile.secondary_patient_population.disease_subtype or "Solid Tumors" in profile.secondary_patient_population.disease_subtype
+    assert profile.secondary_patient_population.disease_subtype == "Other solid tumors"
 
     # Excluded Population
     assert profile.excluded_patient_population.tier == PopulationTier.EXCLUDED
@@ -82,7 +83,7 @@ def test_asset_patient_match_answers_who_benefits_most(
 
     # Biomarker Strategy
     assert profile.biomarker_strategy.primary_biomarker is not None
-    assert "NGS" in profile.biomarker_strategy.assay_modality or "ctDNA" in profile.biomarker_strategy.assay_modality
+    assert "FDA-authorized" in profile.biomarker_strategy.assay_modality
 
 
 # ==============================================================================
@@ -106,20 +107,26 @@ def test_evaluation_across_all_twelve_dimensions(
 
         # 1. mutation
         assert best_pop.mutation is not None
-        # 2. expression
-        assert best_pop.expression is not None
-        # 3. amplification
-        assert best_pop.amplification is not None
-        # 4. protein expression
-        assert best_pop.protein_expression is not None
+        # 2-4. Keep unsupported zongertinib subgroups unavailable.
+        if profile.asset_id == "zongertinib":
+            assert best_pop.expression is None
+            assert best_pop.amplification is None
+            assert best_pop.protein_expression is None
+        else:
+            assert best_pop.expression is not None
+            assert best_pop.amplification is not None
+            assert best_pop.protein_expression is not None
         # 5. biomarker
         assert best_pop.biomarker is not None and len(best_pop.biomarker) > 0
         # 6. disease subtype
         assert best_pop.disease_subtype is not None and len(best_pop.disease_subtype) > 0
         # 7. prior therapy
         assert isinstance(best_pop.prior_therapy, list)
-        # 8. resistance state
-        assert best_pop.resistance_state is not None
+        # 8. Resistance state
+        if profile.asset_id == "zongertinib":
+            assert best_pop.resistance_state is None
+        else:
+            assert best_pop.resistance_state is not None
         # 9. line of therapy
         assert best_pop.line_of_therapy is not None and len(best_pop.line_of_therapy) > 0
         # 10. CNS status
@@ -174,10 +181,10 @@ def test_biomarker_strategy_and_companion_diagnostics(
     strat = profile.biomarker_strategy
 
     assert "ERBB2" in strat.primary_biomarker or "HER2" in strat.primary_biomarker
-    assert "ctDNA" in strat.assay_modality or "NGS" in strat.assay_modality
+    assert "FDA-authorized" in strat.assay_modality
     assert len(strat.stratification_hypothesis) > 0
-    assert "High" in strat.feasibility or "Feasible" in strat.feasibility
-    assert len(strat.co_testing_requirements) > 0
+    assert "FDA-authorized" in strat.feasibility
+    assert strat.co_testing_requirements == []
 
 
 # ==============================================================================
@@ -188,9 +195,8 @@ def test_er_plus_her2_mutant_post_cdk46_progression_scenario(
     patient_match_engine: PatientMatchEngine,
 ) -> None:
     """
-    Evaluates scenario: 'ER+/HER2-mutant breast cancer after CDK4/6 progression'.
-    Verifies that Zongertinib ranks #1 due to mutant selectivity and favorable toxicity,
-    fulvestrant is recommended as combination partner, and Neratinib/Tucatinib are ranked.
+    Profile concordance ranks the supplied cohort and preserves source evidence
+    without generating a treatment-combination recommendation.
     """
     query = PatientCohortQuery(
         disease_subtype="HR+/HER2-non-amplified Metastatic Breast Cancer",
@@ -208,20 +214,17 @@ def test_er_plus_her2_mutant_post_cdk46_progression_scenario(
     scenario_res = patient_match_engine.match_cohort_scenario(query)
 
     assert scenario_res.query.biomarker == "ER+/HER2-mutant (non-amplified)"
-    assert scenario_res.best_matched_asset.asset_id == "zongertinib"
-    assert scenario_res.best_matched_asset.patient_match_score >= 88.0
+    assert scenario_res.best_matched_asset.asset_id != "zongertinib"
 
     # Verify ranked candidates
     candidate_ids = [c.asset_id for c in scenario_res.ranked_candidates]
-    assert candidate_ids[0] == "zongertinib"
     assert "neratinib" in candidate_ids
     assert "tucatinib" in candidate_ids
+    assert "zongertinib" in candidate_ids
 
-    # Top candidate should have combination recommendation (e.g. Fulvestrant)
     top_cand = scenario_res.ranked_candidates[0]
     assert top_cand.rank == 1
-    assert "Fulvestrant" in top_cand.recommended_combination or "endocrine" in top_cand.recommended_combination.lower()
-    assert "HER2 kinase" in top_cand.mechanistic_synergy or "selectiv" in top_cand.mechanistic_synergy.lower()
+    assert top_cand.recommended_combination is None
     assert len(top_cand.evidence_citations) > 0
 
 
@@ -273,17 +276,16 @@ def test_fastapi_patient_match_asset_by_id(client: TestClient) -> None:
     assert data["best_patient_population"]["tier"] == "BEST_PATIENT_POPULATION"
     assert data["secondary_patient_population"]["tier"] == "SECONDARY_PATIENT_POPULATION"
     assert data["excluded_patient_population"]["tier"] == "EXCLUDED_LOW_LIKELIHOOD_POPULATION"
-    assert data["patient_match_score"] > 80.0
+    assert data["patient_match_score"] is None
     assert POPULATION_INTELLIGENCE_DISCLAIMER in data["disclaimer"]
 
 
-def test_fastapi_patient_match_fallback_asset(client: TestClient) -> None:
+def test_fastapi_patient_match_unregistered_asset_is_not_synthesized(
+    client: TestClient,
+) -> None:
     response = client.get("/api/v1/patient-match/asset/novel-candidate-99")
-    assert response.status_code == 200
-    data = response.json()
-    assert data["asset_id"] == "novel-candidate-99"
-    assert data["best_patient_population"]["tier"] == "BEST_PATIENT_POPULATION"
-    assert data["disclaimer"] == POPULATION_INTELLIGENCE_DISCLAIMER
+    assert response.status_code == 404
+    assert "NOT_YET_INGESTED" in response.json()["detail"]
 
 
 def test_fastapi_patient_match_scenario_endpoint(client: TestClient) -> None:
@@ -302,7 +304,7 @@ def test_fastapi_patient_match_scenario_endpoint(client: TestClient) -> None:
     response = client.post("/api/v1/patient-match/scenario", json=payload)
     assert response.status_code == 200
     data = response.json()
-    assert data["best_matched_asset"]["asset_id"] == "zongertinib"
     assert len(data["ranked_candidates"]) > 0
-    assert data["ranked_candidates"][0]["asset_id"] == "zongertinib"
+    assert data["best_matched_asset"]["asset_id"] != "zongertinib"
+    assert data["ranked_candidates"][0]["asset_id"] != "zongertinib"
     assert data["disclaimer"] == POPULATION_INTELLIGENCE_DISCLAIMER

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 
 import httpx
 
@@ -88,6 +89,37 @@ class HTTPClient:
 
     async def close(self) -> None:
         await self._client.aclose()
+
+
+class RateLimitedHTTPClient(HTTPClient):
+    def __init__(
+        self,
+        base_url: str,
+        requests_per_second: float,
+        timeout: int = 30,
+        headers: dict[str, str] | None = None,
+    ):
+        if requests_per_second < 0:
+            raise ValueError("requests_per_second must be non-negative")
+        super().__init__(base_url, timeout, headers)
+        self.requests_per_second = requests_per_second
+        self._rate_lock = asyncio.Lock()
+        self._last_request_at = 0.0
+
+    async def get(
+        self,
+        path: str,
+        params: dict[str, object] | list[tuple[str, object]] | None = None,
+    ) -> httpx.Response:
+        async with self._rate_lock:
+            if self.requests_per_second > 0:
+                delay = (1 / self.requests_per_second) - (
+                    time.monotonic() - self._last_request_at
+                )
+                if delay > 0:
+                    await asyncio.sleep(delay)
+            self._last_request_at = time.monotonic()
+            return await super().get(path, params=params)
 
 
 class HealthClient(HTTPClient):

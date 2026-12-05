@@ -5,7 +5,13 @@ from app.main import app
 client = TestClient(app)
 
 
-def test_health_and_readiness_endpoints():
+def test_health_and_readiness_endpoints(monkeypatch):
+    async def fake_service_available(url: str):
+        return True, "ok"
+
+    import app.routers.health as health_module
+    monkeypatch.setattr(health_module, "_service_available", fake_service_available)
+
     for path in ["/health", "/healthz", "/ready", "/live"]:
         res = client.get(path)
         assert res.status_code == 200

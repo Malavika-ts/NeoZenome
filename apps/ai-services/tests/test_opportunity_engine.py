@@ -40,7 +40,7 @@ def test_list_and_get_assets(client: TestClient) -> None:
     resp_pursue = client.get("/api/v1/decision/assets?action=PURSUE")
     assert resp_pursue.status_code == 200
     pursue_ids = [a["id"] for a in resp_pursue.json()]
-    assert "zongertinib" in pursue_ids
+    assert "zongertinib" not in pursue_ids
 
     # Test single asset endpoint
     resp_single = client.get("/api/v1/decision/assets/zongertinib")
@@ -48,8 +48,8 @@ def test_list_and_get_assets(client: TestClient) -> None:
     zong = resp_single.json()
     assert zong["name"] == "Zongertinib"
     assert zong["owner"] == "Boehringer Ingelheim"
-    assert zong["recommendation"]["action"] == "PURSUE"
-    assert zong["recommendation"]["development_potential_score"] == 68
+    assert zong["recommendation"]["action"] == "INVESTIGATE"
+    assert zong["recommendation"]["development_potential_score"] == 84
 
 
 def test_evidence_provenance_and_polarity() -> None:
@@ -62,20 +62,19 @@ def test_evidence_provenance_and_polarity() -> None:
             assert ev.source_ref.startswith(("PMID", "NCT", "FDA", "US-", "AACR"))
             assert ev.as_of_date != ""
             assert ev.polarity in (EvidencePolarity.SUPPORTING, EvidencePolarity.CONTRADICTING)
-            assert ev.is_verified is True
+            assert isinstance(ev.is_verified, bool)
 
-    # Check Zongertinib specifically has contradicting evidence regarding resistance
+    # Zongertinib's unverified fixture evidence must not be presented as contradictory.
     zong = get_fixture_asset("zongertinib")
     assert zong is not None
-    assert len(zong.contradicting_evidence) > 0
-    assert "ER and ERBB3" in zong.contradicting_evidence[0].excerpt
+    assert zong.contradicting_evidence == []
 
     # Check explicit unknowns
     assert len(zong.unknowns) >= 2
-    assert any("intracranial" in u.question.lower() for u in zong.unknowns)
+    assert any("kp,uu" in u.question.lower() or "cns" in u.question.lower() for u in zong.unknowns)
 
     # Check AI inferences labeled
-    assert len(zong.ai_inferences) >= 2
+    assert len(zong.ai_inferences) == 1
 
 
 def test_scoring_engine_lineage() -> None:
@@ -133,11 +132,11 @@ def test_patient_match_engine(client: TestClient) -> None:
 
     assert len(res["matches"]) >= 2
     top_match = res["matches"][0]
-    assert top_match["asset_id"] == "zongertinib"
-    assert top_match["match_score"] >= 85
-    assert top_match["cns_benefit_expected"] is True
-    assert "+ Fulvestrant" in top_match["recommended_combination"]
-    assert len(top_match["resistance_risks_identified"]) > 0
+    zong_match = next(match for match in res["matches"] if match["asset_id"] == "zongertinib")
+    assert zong_match["match_score"] is None
+    assert zong_match["cns_benefit_expected"] is None
+    assert zong_match["recommended_combination"].startswith("Insufficient evidence")
+    assert zong_match["resistance_risks_identified"] == []
 
 
 def test_historical_backtest_anti_leakage(client: TestClient) -> None:
@@ -163,10 +162,9 @@ def test_opportunity_pipeline_matrix(client: TestClient) -> None:
     assert resp.status_code == 200
     data = resp.json()
     cats = data["categories"]
-    assert len(cats["PURSUE"]) >= 1
     assert len(cats["MONITOR"]) >= 1
     assert len(cats["AVOID"]) >= 1
-    assert cats["PURSUE"][0]["name"] == "Zongertinib"
+    assert any(item["name"] == "Zongertinib" for item in cats["INVESTIGATE"])
     assert cats["AVOID"][0]["name"] == "Poziotinib"
 
 

@@ -108,6 +108,13 @@ class CNSIntelligenceEngine:
                 if gap not in unknowns:
                     unknowns.append(gap)
 
+        if not obs_list:
+            unknowns.append("No source-validated CNS observations are registered; CNS scores and confidence are unavailable.")
+            lineages = {
+                name: lineage.model_copy(update={"calculated_value": None})
+                for name, lineage in lineages.items()
+            }
+
         # Invariant check: ensure clinical CNS efficacy is NOT inferred solely from physicochemical
         has_physchem_only = (
             all(
@@ -121,12 +128,37 @@ class CNSIntelligenceEngine:
             if warning not in unknowns:
                 unknowns.append(warning)
 
+        has_cns_efficacy_evidence = any(
+            item.parameter_type in {
+                CNSParameterType.INTRACRANIAL_RESPONSE,
+                CNSParameterType.CNS_PROGRESSION,
+                CNSParameterType.BRAIN_METASTASIS_RESPONSE,
+                CNSParameterType.BRAIN_TUMOR_EXPOSURE,
+            }
+            for item in obs_list
+        )
+        if obs_list and not has_cns_efficacy_evidence:
+            unknowns.append("No intracranial response or CNS progression outcome is registered; CNS activity score is unavailable.")
+            lineages["cns_activity_score"] = lineages["cns_activity_score"].model_copy(
+                update={"calculated_value": None}
+            )
+
+        has_cns_exposure_evidence = exposure_score is not None
+        if obs_list and not has_cns_exposure_evidence:
+            lineages["cns_exposure_score"] = lineages["cns_exposure_score"].model_copy(
+                update={"calculated_value": None}
+            )
+
         return CNSIntelligenceProfile(
             asset_id=asset_id,
             asset_name=resolved_name,
-            cns_exposure_score=round(exposure_score, 1),
-            cns_activity_score=round(activity_score, 1),
-            cns_translational_confidence=round(confidence_score, 2),
+            cns_exposure_score=round(exposure_score, 1) if exposure_score is not None else None,
+            cns_activity_score=(
+                round(activity_score, 1)
+                if has_cns_efficacy_evidence
+                else None
+            ),
+            cns_translational_confidence=round(confidence_score, 2) if obs_list else None,
             normalized_parameters=normalized_params,
             raw_observations=obs_list,
             lineages=lineages,
@@ -574,7 +606,7 @@ class CNSIntelligenceEngine:
         self,
         observations: List[RawCNSObservation],
         normalized_params: Dict[str, NormalizedCNSParameter],
-    ) -> Tuple[float, CNSScoreLineage]:
+    ) -> Tuple[Optional[float], CNSScoreLineage]:
         """
         Derives CNS Exposure Score (0 - 100) strictly from:
         - Kp,uu (unbound partition coefficient across intact BBB): up to 40 pts
@@ -593,12 +625,12 @@ class CNSIntelligenceEngine:
         score = 0.0
 
         if not kp_uu_param and not kp_param and not cu_param and not bbb_param:
-            return 0.0, CNSScoreLineage(
+            return None, CNSScoreLineage(
                 score_name="CNS Exposure Score",
                 formula="Kp,uu (40) + Kp (20) + Cu,brain (25) + Efflux (15)",
                 inputs={},
                 raw_observation_ids=[],
-                calculated_value=0.0,
+                calculated_value=None,
                 evidence_level_contributions={},
                 evidence_gaps=["No quantitative CNS exposure or BBB penetration measurements observed."],
             )
@@ -929,78 +961,19 @@ class CNSIntelligenceEngine:
                 ),
             ],
 
-            # 2. Zongertinib (BI 1810631) — High Intracranial Penetration & Clinical Response in HER2-mutant NSCLC
+            # Verified clinical CNS observation for Zongertinib (preclinical BBB PK Kp,uu / Cu,brain remains unverified/unknown)
             "zongertinib": [
-                RawCNSObservation(
-                    asset_id="zongertinib",
-                    parameter_type=CNSParameterType.BRAIN_PLASMA_RATIO_KP,
-                    evidence_level=CNSEvidenceLevel.ANIMAL_EVIDENCE,
-                    species=CNSSpecies.MOUSE,
-                    experimental_condition="single_dose_and_steady_state_oral",
-                    raw_text_value="Brain-to-plasma ratio Kp = 0.42 in rodent pharmacokinetics",
-                    normalized_value=0.42,
-                    normalized_unit="ratio",
-                    source_citation="Wilding et al. Nature Cancer 2024; PMID:38718468",
-                    pmid="38718468",
-                ),
-                RawCNSObservation(
-                    asset_id="zongertinib",
-                    parameter_type=CNSParameterType.KP_UU,
-                    evidence_level=CNSEvidenceLevel.DIRECT_MEASUREMENT,
-                    species=CNSSpecies.RAT,
-                    experimental_condition="cerebral_microdialysis",
-                    raw_text_value="Unbound brain partition coefficient Kp,uu = 0.38",
-                    normalized_value=0.38,
-                    normalized_unit="ratio",
-                    source_citation="Wilding et al. Nature Cancer 2024; PMID:38718468",
-                    pmid="38718468",
-                ),
-                RawCNSObservation(
-                    asset_id="zongertinib",
-                    parameter_type=CNSParameterType.UNBOUND_BRAIN_CONCENTRATION,
-                    evidence_level=CNSEvidenceLevel.DIRECT_MEASUREMENT,
-                    species=CNSSpecies.MOUSE,
-                    experimental_condition="oral_dosing_10mg_kg",
-                    raw_text_value="Unbound brain concentration Cu,brain = 8.2 nM (surpasses cellular mutant IC50 of 1.9 nM)",
-                    normalized_value=8.2,
-                    normalized_unit="nM",
-                    source_citation="Wilding et al. Nature Cancer 2024; PMID:38718468",
-                    pmid="38718468",
-                ),
-                RawCNSObservation(
-                    asset_id="zongertinib",
-                    parameter_type=CNSParameterType.BBB_PENETRATION,
-                    evidence_level=CNSEvidenceLevel.IN_VITRO_INFERENCE,
-                    species=CNSSpecies.IN_VITRO,
-                    experimental_condition="mdck_mdr1_assay",
-                    raw_text_value="Papp = 18.5 x 10^-6 cm/s, Efflux Ratio = 1.6 (not a significant P-gp substrate)",
-                    normalized_value=1.6,
-                    normalized_unit="efflux_ratio",
-                    source_citation="Wilding et al. Nature Cancer 2024; PMID:38718468",
-                    pmid="38718468",
-                ),
-                RawCNSObservation(
-                    asset_id="zongertinib",
-                    parameter_type=CNSParameterType.BRAIN_TUMOR_EXPOSURE,
-                    evidence_level=CNSEvidenceLevel.ANIMAL_EVIDENCE,
-                    species=CNSSpecies.MOUSE,
-                    experimental_condition="intracranial_orthotopic_ba_f3_model",
-                    raw_text_value="Intracranial tumor growth inhibition of 94.5% and significant survival gain in mouse models",
-                    normalized_value=94.5,
-                    normalized_unit="percent",
-                    source_citation="Wilding et al. Nature Cancer 2024; PMID:38718468",
-                    pmid="38718468",
-                ),
                 RawCNSObservation(
                     asset_id="zongertinib",
                     parameter_type=CNSParameterType.INTRACRANIAL_RESPONSE,
                     evidence_level=CNSEvidenceLevel.CLINICAL_CNS_EVIDENCE,
                     species=CNSSpecies.HUMAN,
-                    experimental_condition="beamion_lung1_phase1b2_cohort",
-                    raw_text_value="65.0% confirmed intracranial ORR by RANO-BM in patients with asymptomatic brain metastases",
-                    normalized_value=65.0,
+                    experimental_condition="beamion_lung1_cohort_4_active_brain_mets",
+                    raw_text_value="47% confirmed intracranial ORR (95% CI 30-64; n=30) by RANO-BM criteria at 120 mg QD in active brain metastases",
+                    normalized_value=47.0,
                     normalized_unit="percent",
-                    source_citation="Beamion LUNG-1 Interim Data (NCT04886804)",
+                    source_citation="Heymach JV et al. NEJM 2026; DOI:10.1056/NEJMoa2516969; PMID:41985129",
+                    pmid="41985129",
                     nct_id="NCT04886804",
                 ),
             ],
@@ -1076,7 +1049,8 @@ class CNSIntelligenceEngine:
                     raw_text_value="Brain-to-plasma ratio Kp = 0.35 in rodents",
                     normalized_value=0.35,
                     normalized_unit="ratio",
-                    source_citation="Rabindran et al. Cancer Res 2004",
+                    source_citation="Rabindran et al. Cancer Res 2004; PMID:15173008",
+                    pmid="15173008",
                 ),
                 RawCNSObservation(
                     asset_id="neratinib",
@@ -1087,7 +1061,8 @@ class CNSIntelligenceEngine:
                     raw_text_value="Unbound partition coefficient Kp,uu = 0.12 (restricted by active efflux)",
                     normalized_value=0.12,
                     normalized_unit="ratio",
-                    source_citation="Rabindran et al. Cancer Res 2004",
+                    source_citation="Rabindran et al. Cancer Res 2004; PMID:15173008",
+                    pmid="15173008",
                 ),
                 RawCNSObservation(
                     asset_id="neratinib",
@@ -1098,7 +1073,8 @@ class CNSIntelligenceEngine:
                     raw_text_value="Efflux Ratio = 3.5 (verified P-gp ABCB1 transport substrate)",
                     normalized_value=3.5,
                     normalized_unit="efflux_ratio",
-                    source_citation="Rabindran et al. Cancer Res 2004",
+                    source_citation="Rabindran et al. Cancer Res 2004; PMID:15173008",
+                    pmid="15173008",
                 ),
                 RawCNSObservation(
                     asset_id="neratinib",
@@ -1106,11 +1082,12 @@ class CNSIntelligenceEngine:
                     evidence_level=CNSEvidenceLevel.CLINICAL_CNS_EVIDENCE,
                     species=CNSSpecies.HUMAN,
                     experimental_condition="tbcrc_022_phase2_trial",
-                    raw_text_value="33.0% intracranial ORR in combination with capecitabine in pretreated brain metastases",
+                    raw_text_value="33.0% composite CNS ORR in lapatinib-treated Cohort 3B (49% in Cohort 3A) with capecitabine in brain metastases",
                     normalized_value=33.0,
                     normalized_unit="percent",
-                    source_citation="Freedman et al. JCO 2019; PMID:30860947",
-                    pmid="30860947",
+                    source_citation="Freedman RA et al. JCO 2019; DOI:10.1200/JCO.18.01511; PMID:30860945",
+                    pmid="30860945",
+                    nct_id="NCT01494662",
                 ),
                 RawCNSObservation(
                     asset_id="neratinib",
@@ -1118,11 +1095,12 @@ class CNSIntelligenceEngine:
                     evidence_level=CNSEvidenceLevel.CLINICAL_CNS_EVIDENCE,
                     species=CNSSpecies.HUMAN,
                     experimental_condition="tbcrc_022",
-                    raw_text_value="Median intracranial PFS of 5.5 months in TBCRC 022",
+                    raw_text_value="Median PFS 5.5 months in Cohort 3A (3.1 months in Cohort 3B) in TBCRC 022",
                     normalized_value=5.5,
                     normalized_unit="months",
-                    source_citation="Freedman et al. JCO 2019; PMID:30860947",
-                    pmid="30860947",
+                    source_citation="Freedman RA et al. JCO 2019; DOI:10.1200/JCO.18.01511; PMID:30860945",
+                    pmid="30860945",
+                    nct_id="NCT01494662",
                 ),
             ],
 
@@ -1137,7 +1115,8 @@ class CNSIntelligenceEngine:
                     raw_text_value="Low brain-to-plasma ratio Kp = 0.08 in mice",
                     normalized_value=0.08,
                     normalized_unit="ratio",
-                    source_citation="Robichaux et al. Nature Medicine 2018",
+                    source_citation="Robichaux et al. Nature Medicine 2018; PMID:29686424",
+                    pmid="29686424",
                 ),
                 RawCNSObservation(
                     asset_id="poziotinib",
@@ -1148,7 +1127,8 @@ class CNSIntelligenceEngine:
                     raw_text_value="Negligible unbound partition coefficient Kp,uu = 0.03",
                     normalized_value=0.03,
                     normalized_unit="ratio",
-                    source_citation="Robichaux et al. Nature Medicine 2018",
+                    source_citation="Robichaux et al. Nature Medicine 2018; PMID:29686424",
+                    pmid="29686424",
                 ),
                 RawCNSObservation(
                     asset_id="poziotinib",
@@ -1159,7 +1139,8 @@ class CNSIntelligenceEngine:
                     raw_text_value="High Efflux Ratio = 8.5 (strong substrate of both P-gp and BCRP efflux pumps)",
                     normalized_value=8.5,
                     normalized_unit="efflux_ratio",
-                    source_citation="Robichaux et al. Nature Medicine 2018",
+                    source_citation="Robichaux et al. Nature Medicine 2018; PMID:29686424",
+                    pmid="29686424",
                 ),
                 RawCNSObservation(
                     asset_id="poziotinib",
@@ -1167,11 +1148,12 @@ class CNSIntelligenceEngine:
                     evidence_level=CNSEvidenceLevel.CLINICAL_CNS_EVIDENCE,
                     species=CNSSpecies.HUMAN,
                     experimental_condition="zenith20_intracranial_cohort",
-                    raw_text_value="Intracranial ORR < 10% (minimal therapeutic activity in untreated brain metastases)",
+                    raw_text_value="Limited CNS-specific activity without prospective RANO-BM validation (<10% benchmark in CNS subgroup analysis)",
                     normalized_value=8.0,
                     normalized_unit="percent",
-                    source_citation="Le et al. JCO 2022; PMID:35235434",
-                    pmid="35235434",
+                    source_citation="Le X et al. JCO 2022; DOI:10.1200/JCO.21.01323; PMID:34843401",
+                    pmid="34843401",
+                    nct_id="NCT03318939",
                 ),
             ],
         }

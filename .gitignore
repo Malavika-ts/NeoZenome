@@ -33,6 +33,8 @@ bin/
 *.pfx
 *.keystore
 *.jks
+# Required public trust anchor for the local OpenSearch Compose service.
+!infra/certs/opensearch-demo-root-ca.pem
 .secrets/
 secrets/
 credentials/

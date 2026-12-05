@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from typing import List, Optional
+from uuid import UUID
+
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -24,6 +26,48 @@ from app.opportunity_engine.patient_match.engine import (
 )
 
 router = APIRouter(prefix="/api/v1/decision", tags=["Opportunity Decision Engine"])
+
+_EVIDENCE_ASSET_IDS = {
+    "zongertinib": UUID("33333333-3333-3333-3333-333333333333"),
+    "tucatinib": UUID("44444444-4444-4444-4444-444444444444"),
+    "neratinib": UUID("55555555-5555-5555-5555-555555555555"),
+    "poziotinib": UUID("66666666-6666-6666-6666-666666666666"),
+}
+_PROVENANCE_ASSET_ID = "zongertinib"
+
+
+def _require_evidence_asset_uuid(asset_id: str) -> UUID:
+    if get_fixture_asset(asset_id.casefold()) is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Asset '{asset_id}' is not registered.",
+        )
+    evidence_asset_id = _EVIDENCE_ASSET_IDS.get(asset_id.casefold())
+    if evidence_asset_id is None:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"NOT_YET_INGESTED: evidence records are not registered "
+                f"for asset '{asset_id}'."
+            ),
+        )
+    return evidence_asset_id
+
+
+def _require_provenance_asset(asset_id: str) -> None:
+    if get_fixture_asset(asset_id.casefold()) is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Asset '{asset_id}' is not registered.",
+        )
+    if asset_id.casefold() != _PROVENANCE_ASSET_ID:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"NOT_YET_INGESTED: provenance records are not registered "
+                f"for asset '{asset_id}'."
+            ),
+        )
 
 
 class CompareRequest(BaseModel):
@@ -120,24 +164,33 @@ def get_asset_evidence_route(
     cutoff_date: Optional[str] = Query(None, description="ISO date cutoff for anti-leakage evaluation"),
 ) -> dict:
     from datetime import date
-    from uuid import UUID
     from app.opportunity_engine.evidence.service import EvidenceService
 
     service = EvidenceService()
     parsed_cutoff = date.fromisoformat(cutoff_date) if cutoff_date else None
-
-    # Map slug to fixture UUID if applicable
-    uuid_map = {
-        "zongertinib": UUID("33333333-3333-3333-3333-333333333333"),
-        "tucatinib": UUID("44444444-4444-4444-4444-444444444444"),
-        "neratinib": UUID("55555555-5555-5555-5555-555555555555"),
-        "poziotinib": UUID("66666666-6666-6666-6666-666666666666"),
-    }
-    target_uuid = uuid_map.get(asset_id.lower(), UUID("33333333-3333-3333-3333-333333333333"))
-    evidence_items = service.get_asset_evidence(target_uuid, cutoff_date=parsed_cutoff)
+    target_uuid = _require_evidence_asset_uuid(asset_id)
+    all_evidence = service.get_asset_evidence(target_uuid)
+    evidence_items = (
+        all_evidence
+        if parsed_cutoff is None
+        else service.get_asset_evidence(target_uuid, cutoff_date=parsed_cutoff)
+    )
+    evidence_status = (
+        "AVAILABLE"
+        if evidence_items
+        else "INSUFFICIENT_EVIDENCE"
+        if all_evidence
+        else "NOT_YET_INGESTED"
+    )
     return {
         "asset_id": asset_id,
         "count": len(evidence_items),
+        "evidence_status": evidence_status,
+        "message": None if evidence_items else (
+            "No evidence source records have been ingested for this asset."
+            if not all_evidence
+            else "No source-verified evidence records matched the requested cutoff."
+        ),
         "cutoff_date": cutoff_date,
         "evidence": [ev.model_dump(mode="json") for ev in evidence_items],
     }
@@ -148,6 +201,7 @@ def get_asset_lineage_route(asset_id: str) -> dict:
     from uuid import UUID
     from app.opportunity_engine.evidence.service import EvidenceService
 
+    _require_provenance_asset(asset_id)
     service = EvidenceService()
     zong_uuid = UUID("33333333-3333-3333-3333-333333333333")
     rec_uuid = UUID("77777777-7777-7777-7777-777777777777")
@@ -160,6 +214,7 @@ def verify_asset_lineage_route(asset_id: str) -> dict:
     from uuid import UUID
     from app.opportunity_engine.evidence.service import EvidenceService
 
+    _require_provenance_asset(asset_id)
     service = EvidenceService()
     rec_uuid = UUID("77777777-7777-7777-7777-777777777777")
     is_complete, orphans = service.lineage_engine.verify_lineage_integrity(rec_uuid)
@@ -179,9 +234,16 @@ def get_asset_provenance_graph_route(asset_id: str) -> dict:
     from uuid import UUID
     from app.opportunity_engine.evidence.service import EvidenceService
 
+    _require_provenance_asset(asset_id)
     service = EvidenceService()
     rec_uuid = UUID("77777777-7777-7777-7777-777777777777")
-    graph = service.get_provenance_graph(rec_uuid)
+    try:
+        graph = service.get_provenance_graph(rec_uuid)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No provenance graph is available for asset '{asset_id}'.",
+        ) from exc
     return graph.model_dump(mode="json")
 
 
@@ -195,9 +257,16 @@ def traceback_recommendation_provenance_route(asset_id: str) -> dict:
     from uuid import UUID
     from app.opportunity_engine.evidence.service import EvidenceService
 
+    _require_provenance_asset(asset_id)
     service = EvidenceService()
     rec_uuid = UUID("77777777-7777-7777-7777-777777777777")
-    result = service.trace_recommendation_provenance(rec_uuid)
+    try:
+        result = service.trace_recommendation_provenance(rec_uuid)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No provenance trace is available for asset '{asset_id}'.",
+        ) from exc
     return result.model_dump(mode="json")
 
 
@@ -207,17 +276,10 @@ def get_asset_evidence_quality_route(asset_id: str) -> dict:
     Returns 10-dimension evidence quality appraisals across all sources for an asset,
     exposing quality, calibrated confidence, transparent limitations, and epistemic warnings.
     """
-    from uuid import UUID
     from app.opportunity_engine.evidence.service import EvidenceService
 
     service = EvidenceService()
-    uuid_map = {
-        "zongertinib": UUID("33333333-3333-3333-3333-333333333333"),
-        "tucatinib": UUID("44444444-4444-4444-4444-444444444444"),
-        "neratinib": UUID("55555555-5555-5555-5555-555555555555"),
-        "poziotinib": UUID("66666666-6666-6666-6666-666666666666"),
-    }
-    target_uuid = uuid_map.get(asset_id.lower(), UUID("33333333-3333-3333-3333-333333333333"))
+    target_uuid = _require_evidence_asset_uuid(asset_id)
     evidence_items = service.get_asset_evidence(target_uuid)
 
     appraisals = []
@@ -291,6 +353,12 @@ def get_asset_evidence_quality_route(asset_id: str) -> dict:
     return {
         "asset_id": asset_id,
         "count": len(appraisals),
+        "evidence_status": "AVAILABLE" if appraisals else "NOT_YET_INGESTED",
+        "message": (
+            None
+            if appraisals
+            else "No evidence source records have been ingested for this asset."
+        ),
         "appraisals": appraisals,
     }
 
@@ -302,17 +370,10 @@ def get_asset_evidence_contradictions_route(asset_id: str) -> dict:
     Preserves both Claim A and Claim B with source provenance, study designs,
     quality scores, confidence levels, and mechanistic explanations.
     """
-    from uuid import UUID
     from app.opportunity_engine.evidence.service import EvidenceService
 
     service = EvidenceService()
-    uuid_map = {
-        "zongertinib": UUID("33333333-3333-3333-3333-333333333333"),
-        "tucatinib": UUID("44444444-4444-4444-4444-444444444444"),
-        "neratinib": UUID("55555555-5555-5555-5555-555555555555"),
-        "poziotinib": UUID("66666666-6666-6666-6666-666666666666"),
-    }
-    target_uuid = uuid_map.get(asset_id.lower(), UUID("33333333-3333-3333-3333-333333333333"))
+    target_uuid = _require_evidence_asset_uuid(asset_id)
     contradictions = service.get_asset_contradictions(target_uuid)
 
     return {
@@ -329,17 +390,10 @@ def get_asset_evidence_contradiction_report_route(asset_id: str) -> dict:
     Returns high-level contradiction dossier with epistemic disclaimers
     and unresolved dispute flags.
     """
-    from uuid import UUID
     from app.opportunity_engine.evidence.service import EvidenceService
 
     service = EvidenceService()
-    uuid_map = {
-        "zongertinib": UUID("33333333-3333-3333-3333-333333333333"),
-        "tucatinib": UUID("44444444-4444-4444-4444-444444444444"),
-        "neratinib": UUID("55555555-5555-5555-5555-555555555555"),
-        "poziotinib": UUID("66666666-6666-6666-6666-666666666666"),
-    }
-    target_uuid = uuid_map.get(asset_id.lower(), UUID("33333333-3333-3333-3333-333333333333"))
+    target_uuid = _require_evidence_asset_uuid(asset_id)
     report = service.get_asset_contradiction_report(target_uuid, asset_name=asset_id.title())
     return report.model_dump(mode="json")
 
@@ -360,18 +414,11 @@ def query_asset_evidence_by_time_route(
     Strictly preserves anti-leakage invariants.
     """
     from datetime import date
-    from uuid import UUID
     from app.opportunity_engine.evidence.service import EvidenceService
     from app.opportunity_engine.temporal.models import TemporalDateField, TemporalQueryFilter
 
     service = EvidenceService()
-    uuid_map = {
-        "zongertinib": UUID("33333333-3333-3333-3333-333333333333"),
-        "tucatinib": UUID("44444444-4444-4444-4444-444444444444"),
-        "neratinib": UUID("55555555-5555-5555-5555-555555555555"),
-        "poziotinib": UUID("66666666-6666-6666-6666-666666666666"),
-    }
-    target_uuid = uuid_map.get(asset_id.lower(), UUID("33333333-3333-3333-3333-333333333333"))
+    target_uuid = _require_evidence_asset_uuid(asset_id)
 
     parsed_as_of = date.fromisoformat(as_of_date) if as_of_date else None
     parsed_start = date.fromisoformat(start_date) if start_date else None

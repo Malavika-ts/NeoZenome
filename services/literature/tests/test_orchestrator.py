@@ -84,13 +84,14 @@ async def test_trigger_retry_loads_db_and_enqueues_job(monkeypatch):
 async def test_scheduler_triggers_scheduled_job_to_completion(monkeypatch):
     scheduled_orchestrator = IngestionOrchestrator()
     transitions: list[str] = []
+    completed_snapshots: list[dict[str, Any]] = []
     completed_event = asyncio.Event()
     now = datetime.now(timezone.utc)
 
     job_data: dict[str, Any] = {
         "id": "44444444-4444-4444-4444-444444444444",
-        "source": "biorxiv",
-        "query": "cancer",
+        "source": "clinicaltrials",
+        "query": "NCT01674062",
         "status": "scheduled",
         "created_at": now,
         "started_at": None,
@@ -141,6 +142,7 @@ async def test_scheduler_triggers_scheduled_job_to_completion(monkeypatch):
                 if job_data["status"] != previous_status:
                     transitions.append(job_data["status"])
                 if job_data["status"] == "completed":
+                    completed_snapshots.append(job_data.copy())
                     completed_event.set()
                 return
 
@@ -179,7 +181,7 @@ async def test_scheduler_triggers_scheduled_job_to_completion(monkeypatch):
         fake_compute_next_run,
     )
     monkeypatch.setattr(
-        "app.orchestrator.manager.IngestionOrchestrator._simulate_ingestion",
+        "app.services.clinicaltrials_ingestion.ClinicalTrialsIngestionProcessor.run",
         AsyncMock(return_value=None),
     )
 
@@ -196,7 +198,11 @@ async def test_scheduler_triggers_scheduled_job_to_completion(monkeypatch):
         async with httpx.AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post(
                 "/api/v1/ingestion",
-                json={"source": "biorxiv", "query": "cancer", "schedule": "*/1 * * * *"},
+                json={
+                    "source": "clinicaltrials",
+                    "query": "NCT01674062",
+                    "schedule": "*/1 * * * *",
+                },
                 headers={"Authorization": "Bearer fake-token"},
             )
 
@@ -205,11 +211,26 @@ async def test_scheduler_triggers_scheduled_job_to_completion(monkeypatch):
         await asyncio.wait_for(completed_event.wait(), timeout=5)
 
         assert "completed" in transitions
-        assert job_data["started_at"] is not None
-        assert job_data["completed_at"] is not None
+        assert completed_snapshots[0]["started_at"] is not None
+        assert completed_snapshots[0]["completed_at"] is not None
         assert job_data["status"] == "scheduled"
     finally:
         await scheduled_orchestrator.stop()
+
+
+@pytest.mark.asyncio
+async def test_unknown_ingestion_source_fails_instead_of_reporting_simulated_success(monkeypatch):
+    orch = IngestionOrchestrator()
+    job = IngestionJob(job_id="55555555-5555-5555-5555-555555555555", source="unknown", query="x")
+    persist = AsyncMock()
+    monkeypatch.setattr(orch, "_persist_job_state", persist)
+
+    await orch._process_job(job)
+
+    assert job.status == JobStatus.FAILED
+    assert job.error_message == "Unsupported ingestion source: unknown"
+    assert job.progress.processed_documents == 0
+    assert persist.await_count == 2
 
 
 @asynccontextmanager

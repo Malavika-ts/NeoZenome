@@ -3,7 +3,7 @@ from typing import Any
 
 import asyncpg
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from fastapi.responses import PlainTextResponse
 
 from app.core.config import get_settings
@@ -68,16 +68,17 @@ def health() -> dict[str, str]:
 
 
 @router.get("/ready")
-async def ready() -> dict[str, Any]:
+async def ready(response: Response) -> dict[str, Any]:
     db_ready, db_details = await _db_ready()
     search_ready, search_details = await _service_available(
-        f"{settings.search_service_url}/api/v1/health"
+        f"{settings.search_service_url.rstrip('/')}/healthz"
     )
     kg_ready, kg_details = await _service_available(
-        f"{settings.kg_service_url}/api/v1/health"
+        f"{settings.kg_service_url.rstrip('/')}/api/v1/graph/health"
     )
     orchestrator_ready, orchestrator_details = _orchestrator_ready()
     all_ready = db_ready and search_ready and kg_ready and orchestrator_ready
+    response.status_code = 200 if all_ready else 503
     return {
         "status": "ok" if all_ready else "fail",
         "service": "literature",

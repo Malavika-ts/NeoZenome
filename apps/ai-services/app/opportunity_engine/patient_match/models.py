@@ -104,8 +104,18 @@ class AssetPatientMatchProfile(BaseModel):
     biomarker_strategy: BiomarkerStrategy
 
     # Canonical Match Metrics
-    patient_match_score: float = Field(ge=0.0, le=100.0, description="Population benefit concordance score")
-    confidence: float = Field(ge=0.0, le=1.0, description="Evidence certainty score")
+    patient_match_score: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=100.0,
+        description="Population benefit concordance score; null when evidence is insufficient",
+    )
+    confidence: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Evidence certainty score; null when evidence is insufficient",
+    )
     mechanism: str = Field(description="Biochemical & cellular mechanism of action")
 
     # Regulatory Disclaimer
@@ -119,31 +129,44 @@ class AssetPatientMatchProfile(BaseModel):
 
 class PatientCohortQuery(BaseModel):
     """
-    Patient cohort query to identify best matching drug assets.
-    Example: 'ER+/HER2-mutant breast cancer after CDK4/6 progression'
+    Optional characteristics of a research cohort.
+    Omitted characteristics are not assessed and do not count as conflicts.
     """
-    disease_subtype: str = Field(default="HR+/HER2- Metastatic Breast Cancer")
-    mutation: Optional[str] = Field(default="HER2 L755S / V777L")
-    expression: Optional[str] = Field(default="ER-positive")
-    amplification: Optional[str] = Field(default="HER2 non-amplified (IHC 1+/2+, FISH negative)")
-    protein_expression: Optional[str] = Field(default="ER high (Allred 8)")
-    biomarker: Optional[str] = Field(default="ER+/HER2-mutant")
-    prior_therapy: List[str] = Field(default_factory=lambda: ["CDK4/6 inhibitor (e.g. palbociclib)", "Aromatase inhibitor"])
-    resistance_state: Optional[str] = Field(default="Post-CDK4/6 progression")
-    line_of_therapy: Optional[str] = Field(default="2L+ Metastatic")
-    cns_status: Optional[str] = Field(default="Active or potential brain metastases")
 
+    disease_subtype: Optional[str] = None
+    mutation: Optional[str] = None
+    expression: Optional[str] = None
+    amplification: Optional[str] = None
+    protein_expression: Optional[str] = None
+    biomarker: Optional[str] = None
+    prior_therapy: List[str] = Field(default_factory=list)
+    resistance_state: Optional[str] = None
+    line_of_therapy: Optional[str] = None
+    cns_status: Optional[str] = None
 
 class CandidateAssetMatchRank(BaseModel):
     asset_id: str
     asset_name: str
-    match_score: float = Field(ge=0.0, le=100.0)
+    match_score: float = Field(
+        ge=0.0,
+        le=100.0,
+        description="Prototype weighted profile-concordance score, not a clinical probability.",
+    )
     rank: int
     population_fit: str
     mechanistic_synergy: str
     recommended_combination: Optional[str] = None
     evidence_citations: List[str] = Field(default_factory=list)
 
+    matched_criteria: List[str] = Field(default_factory=list)
+    conflicting_criteria: List[str] = Field(default_factory=list)
+    not_assessed_criteria: List[str] = Field(default_factory=list)
+    score_coverage: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Fraction of criterion weight that could be assessed.",
+    )
 
 class PatientMatchScenarioResponse(BaseModel):
     query: PatientCohortQuery
@@ -179,12 +202,12 @@ class PatientProfileQuery(BaseModel):
 class PatientMatchItem(BaseModel):
     asset_id: str
     asset_name: str
-    match_score: int = Field(ge=0, le=100)
+    match_score: Optional[int] = Field(default=None, ge=0, le=100)
     match_tier: str
     rationale: str
     recommended_combination: str
     resistance_risks_identified: List[str]
-    cns_benefit_expected: bool
+    cns_benefit_expected: Optional[bool] = None
 
 
 class PatientMatchResult(BaseModel):

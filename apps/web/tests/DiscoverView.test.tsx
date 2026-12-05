@@ -83,12 +83,14 @@ function jsonResponse(body: unknown, status = 200): Response {
 describe("Discover workspace", () => {
   beforeEach(() => {
     navigationMocks.push.mockReset();
+    navigationMocks.search = "";
     vi.stubGlobal("fetch", vi.fn());
   });
 
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    navigationMocks.search = "";
   });
 
   it("submits a natural-language query and renders interpretation, filters, ranking and evidence", async () => {
@@ -113,6 +115,27 @@ describe("Discover workspace", () => {
         method: "POST",
         credentials: "same-origin",
         body: JSON.stringify({ query: "HER2-mutant oncology opportunity" }),
+      }),
+    );
+  });
+
+  it("runs a query submitted through the global search URL", async () => {
+    navigationMocks.search = "query=HER2%20assets";
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse({ ...discoverResult, query: "HER2 assets" }),
+    );
+
+    render(<DiscoverView />);
+
+    expect(await screen.findByText("Matched target HER2")).toBeTruthy();
+    expect(
+      (screen.getByLabelText("Opportunity query") as HTMLInputElement).value,
+    ).toBe("HER2 assets");
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/discover",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ query: "HER2 assets" }),
       }),
     );
   });

@@ -39,27 +39,29 @@ interface IntelligenceValue {
   reason?: string | null;
 }
 
-interface PatientIntelligence {
-  status?: string;
-  data?: {
-    primary_population?: IntelligenceValue;
-    secondary_population?: IntelligenceValue;
-    low_likelihood_population?: IntelligenceValue;
-    biomarker_strategy?: IntelligenceValue;
-    patient_match_score?: IntelligenceValue;
-    confidence?: IntelligenceValue;
-    evidence?: unknown[];
-    unknowns?: string[];
-    contradictory_evidence?: unknown[];
-    ml_component?: {
-      available?: boolean;
-      model_name?: string;
-      model_version?: string | null;
-      feature_version?: string | null;
-      reason?: string | null;
-    };
-    epistemic_classes?: string[];
+interface PatientIntelligenceData {
+  primary_population?: IntelligenceValue;
+  secondary_population?: IntelligenceValue;
+  low_likelihood_population?: IntelligenceValue;
+  biomarker_strategy?: IntelligenceValue;
+  patient_match_score?: IntelligenceValue;
+  confidence?: IntelligenceValue;
+  evidence?: unknown[];
+  unknowns?: string[];
+  contradictory_evidence?: unknown[];
+  ml_component?: {
+    available?: boolean;
+    model_name?: string;
+    model_version?: string | null;
+    feature_version?: string | null;
+    reason?: string | null;
   };
+  epistemic_classes?: string[];
+}
+
+interface PatientIntelligence extends PatientIntelligenceData {
+  status?: string;
+  data?: PatientIntelligenceData;
   reason?: string | null;
 }
 
@@ -380,7 +382,7 @@ export function PatientMatchView() {
             </div>
             {result.ranked_candidates.map((candidate) => {
               const report = intelligence[candidate.asset_id];
-              const data = report?.data;
+              const data = report?.data ?? report;
               const score = data?.patient_match_score;
               const confidence = data?.confidence;
               const model = data?.ml_component;

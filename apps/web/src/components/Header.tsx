@@ -51,6 +51,14 @@ export function Header({
     }
   }
 
+  function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = searchQuery.trim();
+    if (query) {
+      router.push(`/discover?query=${encodeURIComponent(query)}`);
+    }
+  }
+
   const tabs = [
     { id: "discover", label: "DISCOVER", href: "/discover" },
     { id: "evaluate", label: "EVALUATE", href: "/evaluate" },
@@ -120,7 +128,11 @@ export function Header({
 
         {/* Search & Profile */}
         <div className="flex items-center gap-3">
-          <div className="relative">
+          <form
+            aria-label="Search assets"
+            className="relative"
+            onSubmit={handleSearchSubmit}
+          >
             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
               <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
@@ -134,11 +146,16 @@ export function Header({
             <input
               type="text"
               placeholder="Search drug, target, or indication..."
+              aria-label="Search drug, target, or indication"
+              maxLength={2000}
               value={searchQuery}
               onChange={(e) => onSearchChange && onSearchChange(e.target.value)}
               className="w-64 rounded-md border border-slate-700 bg-slate-900/90 py-1.5 pl-9 pr-3 text-xs text-slate-100 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
-          </div>
+            <button type="submit" className="sr-only">
+              Search assets
+            </button>
+          </form>
 
           <div
             aria-label={`Signed in as ${userLabel}`}

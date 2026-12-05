@@ -414,6 +414,32 @@ class CompetitiveIntelligenceEngine:
     # --------------------------------------------------------------------------
 
     def _load_zongertinib_landscape(self) -> None:
+        self._profiles["zongertinib"] = CompetitiveIntelligenceProfile(
+            asset_id="zongertinib",
+            asset_name="Zongertinib (BI 1810631)",
+            target="HER2 (ERBB2)",
+            primary_indication=(
+                "Adults with unresectable or metastatic non-squamous NSCLC "
+                "with HER2 activating mutations (FDA accelerated approval)"
+            ),
+            patient_population=(
+                "Current FDA-labeled population; no broader comparative "
+                "population is inferred."
+            ),
+            modality="Small-molecule HER2 tyrosine kinase inhibitor",
+            stage="FDA accelerated approval",
+            cohorts=CompetitorCohortBreakdown(),
+            evidence_citations=[
+                "FDA prescribing information, HERNEXEOS (zongertinib), NDA 219042",
+                "Wilding et al., Cancer Discovery 2025; PMID:39248702",
+            ],
+            evidence_gaps=[
+                "Source-verified head-to-head efficacy, safety, and CNS comparisons are unavailable.",
+                "A current indication-specific competitor census has not been validated.",
+            ],
+        )
+        return
+
         c_tdxd = self._competitors["tdxd"]
         c_bay = self._competitors["bay_2927088"]
         c_tuc = self._competitors["tucatinib"]

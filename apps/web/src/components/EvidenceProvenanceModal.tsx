@@ -24,12 +24,22 @@ export function EvidenceProvenanceModal({
   const [provenanceGraph, setProvenanceGraph] = useState<Record<string, unknown> | null>(null);
   const [apiEvidenceLoading, setApiEvidenceLoading] = useState(false);
   const [apiEvidenceError, setApiEvidenceError] = useState<string | null>(null);
+  const [apiEvidenceStatus, setApiEvidenceStatus] = useState<string | null>(null);
+  const [apiEvidenceReason, setApiEvidenceReason] = useState<string | null>(null);
+  const [provenanceError, setProvenanceError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedAssetId(asset1.id);
+  }, [asset1.id]);
 
   useEffect(() => {
     if (!isOpen) return;
     const controller = new AbortController();
     setApiEvidenceLoading(true);
     setApiEvidenceError(null);
+    setApiEvidenceStatus(null);
+    setApiEvidenceReason(null);
+    setProvenanceError(null);
     async function loadEvidenceProvenance() {
       try {
         const [evidenceResponse, provenanceResponse] = await Promise.all([
@@ -44,12 +54,32 @@ export function EvidenceProvenanceModal({
             signal: controller.signal,
           }),
         ]);
-        if (!evidenceResponse.ok) throw new Error("Evidence API unavailable.");
+        if (!evidenceResponse.ok) {
+          const errorPayload = await evidenceResponse.json();
+          const detail =
+            errorPayload &&
+            typeof errorPayload === "object" &&
+            "detail" in errorPayload &&
+            typeof errorPayload.detail === "string"
+              ? errorPayload.detail
+              : `Evidence API request failed (${evidenceResponse.status}).`;
+          throw new Error(detail);
+        }
         const evidencePayload = await evidenceResponse.json();
         const evidenceRecord =
           evidencePayload && typeof evidencePayload === "object"
             ? (evidencePayload as Record<string, unknown>)
             : {};
+        setApiEvidenceStatus(
+          typeof evidenceRecord.status === "string"
+            ? evidenceRecord.status
+            : null,
+        );
+        setApiEvidenceReason(
+          typeof evidenceRecord.reason === "string"
+            ? evidenceRecord.reason
+            : null,
+        );
         const evidenceItems = evidenceRecord.evidence;
         setApiEvidence(Array.isArray(evidenceItems) ? evidenceItems.filter((item): item is Record<string, unknown> => item !== null && typeof item === "object") : []);
         if (provenanceResponse.ok) {
@@ -61,11 +91,22 @@ export function EvidenceProvenanceModal({
           );
         } else {
           setProvenanceGraph(null);
+          const errorPayload = await provenanceResponse.json();
+          const detail =
+            errorPayload &&
+            typeof errorPayload === "object" &&
+            "detail" in errorPayload &&
+            typeof errorPayload.detail === "string"
+              ? errorPayload.detail
+              : `Provenance graph request failed (${provenanceResponse.status}).`;
+          setProvenanceError(detail);
         }
       } catch (error) {
         if (!controller.signal.aborted) {
           setApiEvidence([]);
           setProvenanceGraph(null);
+          setApiEvidenceStatus(null);
+          setApiEvidenceReason(null);
           setApiEvidenceError(error instanceof Error ? error.message : "Evidence provenance unavailable.");
         }
       } finally {
@@ -80,6 +121,18 @@ export function EvidenceProvenanceModal({
 
   const currentAsset =
     selectedAssetId === asset1.id ? asset1 : (asset2 ?? asset1);
+  const supportingEvidence = Array.isArray(currentAsset.supporting_evidence)
+    ? currentAsset.supporting_evidence
+    : [];
+  const contradictingEvidence = Array.isArray(currentAsset.contradicting_evidence)
+    ? currentAsset.contradicting_evidence
+    : [];
+  const assetUnknowns = Array.isArray(currentAsset.unknowns)
+    ? currentAsset.unknowns
+    : [];
+  const aiInferences = Array.isArray(currentAsset.ai_inferences)
+    ? currentAsset.ai_inferences
+    : [];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
@@ -147,7 +200,7 @@ export function EvidenceProvenanceModal({
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200"
               }`}
             >
-              {asset1.name} ({asset1.recommendation.action})
+              {asset1.name} ({asset1.recommendation?.action ?? "UNKNOWN"})
             </button>
             {asset2 && (
               <button
@@ -158,7 +211,7 @@ export function EvidenceProvenanceModal({
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 }`}
               >
-                {asset2.name} ({asset2.recommendation.action})
+                {asset2.name} ({asset2.recommendation?.action ?? "UNKNOWN"})
               </button>
             )}
           </div>
@@ -168,7 +221,7 @@ export function EvidenceProvenanceModal({
               ✓ Verified Lineage
             </span>
             <span className="text-xs text-slate-500">
-              As of: {currentAsset.last_updated}
+              As of: {currentAsset.last_updated ?? "UNKNOWN"}
             </span>
           </div>
         </div>
@@ -183,7 +236,7 @@ export function EvidenceProvenanceModal({
                 : "border-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
-            Supporting Evidence ({currentAsset.supporting_evidence.length})
+            Supporting Evidence ({supportingEvidence.length})
           </button>
           <button
             onClick={() => setActiveTab("contradicting")}
@@ -193,8 +246,7 @@ export function EvidenceProvenanceModal({
                 : "border-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
-            Contradicting Evidence ({currentAsset.contradicting_evidence.length}
-            )
+            Contradicting Evidence ({contradictingEvidence.length})
           </button>
           <button
             onClick={() => setActiveTab("unknowns")}
@@ -204,7 +256,7 @@ export function EvidenceProvenanceModal({
                 : "border-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
-            Explicit Unknowns ({currentAsset.unknowns.length})
+            Explicit Unknowns ({assetUnknowns.length})
           </button>
           <button
             onClick={() => setActiveTab("lineage")}
@@ -224,7 +276,7 @@ export function EvidenceProvenanceModal({
                 : "border-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
-            AI Inferences Disclosed ({currentAsset.ai_inferences.length})
+            AI Inferences Disclosed ({aiInferences.length})
           </button>
         </div>
 
@@ -238,6 +290,17 @@ export function EvidenceProvenanceModal({
           {apiEvidenceError && (
             <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
               Rich evidence provenance is unavailable: {apiEvidenceError}
+            </p>
+          )}
+          {!apiEvidenceLoading && !apiEvidenceError && apiEvidence.length === 0 && (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Evidence status: {apiEvidenceStatus ?? "UNKNOWN"}
+              {apiEvidenceReason ? ` — ${apiEvidenceReason}` : ""}
+            </p>
+          )}
+          {provenanceError && (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Provenance graph unavailable: {provenanceError}
             </p>
           )}
           {apiEvidence.length > 0 && (
@@ -357,12 +420,12 @@ export function EvidenceProvenanceModal({
           )}
           {activeTab === "supporting" && (
             <div className="space-y-3">
-              {currentAsset.supporting_evidence.length === 0 ? (
+              {supportingEvidence.length === 0 ? (
                 <div className="text-center py-8 text-sm text-slate-500">
                   No verified supporting evidence recorded.
                 </div>
               ) : (
-                currentAsset.supporting_evidence.map((ev) => (
+                supportingEvidence.map((ev) => (
                   <div
                     key={ev.id}
                     className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm hover:border-blue-300 transition-colors"
@@ -428,13 +491,13 @@ export function EvidenceProvenanceModal({
 
           {activeTab === "contradicting" && (
             <div className="space-y-3">
-              {currentAsset.contradicting_evidence.length === 0 ? (
+              {contradictingEvidence.length === 0 ? (
                 <div className="rounded-lg bg-emerald-50 p-6 text-center text-sm text-emerald-800">
                   No verified contradicting safety or efficacy signals currently
                   recorded for {currentAsset.name}.
                 </div>
               ) : (
-                currentAsset.contradicting_evidence.map((ev) => (
+                contradictingEvidence.map((ev) => (
                   <div
                     key={ev.id}
                     className="rounded-lg border border-rose-200 bg-rose-50/30 p-4 shadow-sm"
@@ -470,12 +533,12 @@ export function EvidenceProvenanceModal({
 
           {activeTab === "unknowns" && (
             <div className="space-y-3">
-              {currentAsset.unknowns.length === 0 ? (
+              {assetUnknowns.length === 0 ? (
                 <div className="text-center py-8 text-sm text-slate-500">
                   No pending critical unknowns flagged for this asset.
                 </div>
               ) : (
-                currentAsset.unknowns.map((u) => (
+                assetUnknowns.map((u) => (
                   <div
                     key={u.id}
                     className="rounded-lg border border-purple-200 bg-purple-50/30 p-4 shadow-sm"
@@ -521,40 +584,40 @@ export function EvidenceProvenanceModal({
                 <div className="grid grid-cols-2 gap-3 text-slate-700">
                   <div>
                     • Target Selectivity:{" "}
-                    {currentAsset.biology_profile.target_selectivity} (weight
+                    {currentAsset.biology_profile?.target_selectivity ?? "UNKNOWN"} (weight
                     0.20)
                   </div>
                   <div>
-                    • Potency: {currentAsset.biology_profile.potency} (weight
+                    • Potency: {currentAsset.biology_profile?.potency ?? "UNKNOWN"} (weight
                     0.15)
                   </div>
                   <div>
                     • Safety/Therapeutic Index:{" "}
-                    {currentAsset.biology_profile.safety_ti} (weight 0.20)
+                    {currentAsset.biology_profile?.safety_ti ?? "UNKNOWN"} (weight 0.20)
                   </div>
                   <div>
                     • CNS Penetration:{" "}
-                    {currentAsset.biology_profile.cns_potential} (weight 0.15)
+                    {currentAsset.biology_profile?.cns_potential ?? "UNKNOWN"} (weight 0.15)
                   </div>
                   <div>
                     • Biomarker Strategy:{" "}
-                    {currentAsset.biology_profile.biomarker_strategy} (weight
+                    {currentAsset.biology_profile?.biomarker_strategy ?? "UNKNOWN"} (weight
                     0.15)
                   </div>
                   <div>
                     • Clinical Readiness:{" "}
-                    {currentAsset.biology_profile.clinical_readiness} (weight
+                    {currentAsset.biology_profile?.clinical_readiness ?? "UNKNOWN"} (weight
                     0.15)
                   </div>
                 </div>
                 <div className="mt-3 pt-3 border-t border-slate-200 flex justify-between font-bold text-sm">
                   <span>
                     Computed Score:{" "}
-                    {currentAsset.recommendation.development_potential_score}%
+                    {currentAsset.recommendation?.development_potential_score ?? "UNKNOWN"}%
                   </span>
                   <span className="text-emerald-700">
                     Tier:{" "}
-                    {currentAsset.recommendation.development_potential_tier}
+                    {currentAsset.recommendation?.development_potential_tier ?? "UNKNOWN"}
                   </span>
                 </div>
               </div>
@@ -570,32 +633,27 @@ export function EvidenceProvenanceModal({
                 <div className="grid grid-cols-2 gap-2 text-slate-700 font-mono">
                   <div>
                     Preclinical → IND:{" "}
-                    {Math.round(
-                      currentAsset.stage_transitions.preclinical_to_ind * 100,
-                    )}
-                    %
+                    {typeof currentAsset.stage_transitions?.preclinical_to_ind === "number"
+                      ? `${Math.round(currentAsset.stage_transitions.preclinical_to_ind * 100)}%`
+                      : "UNKNOWN"}
                   </div>
                   <div>
                     Phase I → II:{" "}
-                    {Math.round(
-                      currentAsset.stage_transitions.phase_i_to_ii * 100,
-                    )}
-                    %
+                    {typeof currentAsset.stage_transitions?.phase_i_to_ii === "number"
+                      ? `${Math.round(currentAsset.stage_transitions.phase_i_to_ii * 100)}%`
+                      : "UNKNOWN"}
                   </div>
                   <div>
                     Phase II → III:{" "}
-                    {Math.round(
-                      currentAsset.stage_transitions.phase_ii_to_iii * 100,
-                    )}
-                    %
+                    {typeof currentAsset.stage_transitions?.phase_ii_to_iii === "number"
+                      ? `${Math.round(currentAsset.stage_transitions.phase_ii_to_iii * 100)}%`
+                      : "UNKNOWN"}
                   </div>
                   <div>
                     Phase III → Approval:{" "}
-                    {Math.round(
-                      currentAsset.stage_transitions.phase_iii_to_approval *
-                        100,
-                    )}
-                    %
+                    {typeof currentAsset.stage_transitions?.phase_iii_to_approval === "number"
+                      ? `${Math.round(currentAsset.stage_transitions.phase_iii_to_approval * 100)}%`
+                      : "UNKNOWN"}
                   </div>
                 </div>
               </div>
@@ -610,7 +668,7 @@ export function EvidenceProvenanceModal({
                 heuristic extrapolations. They are not direct wet-lab
                 measurements.
               </div>
-              {currentAsset.ai_inferences.map((inf, idx) => (
+              {aiInferences.map((inf, idx) => (
                 <div
                   key={idx}
                   className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-sm flex items-start gap-2.5"

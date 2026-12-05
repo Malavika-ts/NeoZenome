@@ -17,7 +17,6 @@ data:
   POSTGRES_USER: {{ .Values.config.postgresUser | quote }}
   NEO4J_URI: {{ .Values.config.neo4jUri | quote }}
   NEO4J_USER: {{ .Values.config.neo4jUser | quote }}
-  REDIS_URL: {{ .Values.config.redisUrl | quote }}
   REDIS_TLS_REQUIRED: {{ .Values.config.redisTlsRequired | quote }}
   JWT_ISSUER: {{ .Values.config.jwtIssuer | quote }}
   JWT_AUDIENCE: {{ .Values.config.jwtAudience | quote }}

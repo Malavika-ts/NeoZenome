@@ -104,7 +104,7 @@ def test_evaluate_all_twelve_dimensions(biology_engine: BiologyIntelligenceEngin
 # 3. Production of All 6 Canonical Scores
 # ==============================================================================
 
-def test_produce_all_six_canonical_scores(biology_engine: BiologyIntelligenceEngine) -> None:
+def test_unverified_asset_scores_are_unavailable(biology_engine: BiologyIntelligenceEngine) -> None:
     """
     Verifies that the engine produces all 6 canonical scores:
     1. Biology Validation Score
@@ -116,29 +116,14 @@ def test_produce_all_six_canonical_scores(biology_engine: BiologyIntelligenceEng
     """
     profile = biology_engine.get_benchmark_profile("zongertinib")
 
-    # 1. Biology Validation Score (0 - 100)
-    assert 0.0 <= profile.biology_validation_score <= 100.0
-    assert profile.biology_validation_score >= 80.0, "Zongertinib has strong biological validation"
-
-    # 2. Potency Score (0 - 100)
-    assert 0.0 <= profile.potency_score <= 100.0
-    assert profile.potency_score >= 85.0, "Sub-nanomolar IC50 yields high potency score"
-
-    # 3. Selectivity Score (0 - 100)
-    assert 0.0 <= profile.selectivity_score <= 100.0
-    assert profile.selectivity_score >= 85.0, "59x selectivity margin yields high selectivity score"
-
-    # 4. Biomarker Score (0 - 100)
-    assert 0.0 <= profile.biomarker_score <= 100.0
-    assert profile.biomarker_score >= 80.0
-
-    # 5. Mechanistic Confidence (0.0 - 1.0)
-    assert 0.0 <= profile.mechanistic_confidence <= 1.0
-    assert profile.mechanistic_confidence >= 0.85, "CETSA and gatekeeper resistance support high mechanistic confidence"
-
-    # 6. Translational Readiness (0 - 100)
-    assert 0.0 <= profile.translational_readiness <= 100.0
-    assert profile.translational_readiness >= 90.0, "High TGI + 4 models + 73.8% clinical ORR yields high readiness"
+    assert profile.raw_observations == []
+    assert profile.biology_validation_score is None
+    assert profile.potency_score is None
+    assert profile.selectivity_score is None
+    assert profile.biomarker_score is None
+    assert profile.mechanistic_confidence is None
+    assert profile.translational_readiness is None
+    assert profile.overall_confidence is None
 
 
 # ==============================================================================
@@ -149,28 +134,11 @@ def test_every_score_strictly_derived_from_evidence_and_lineage(
     biology_engine: BiologyIntelligenceEngine,
 ) -> None:
     """
-    Validates that:
-    - IC50 values
-    - selectivity ratios
-    - CRISPR evidence / genetic dependency
-    - animal efficacy
-    - patient-derived models
-    - clinical response
-    are represented as raw observations and linked via explicit formula lineage.
+    Validates that unsupported canonical observations do not produce scores or
+    lineages that imply verified measurements.
     """
     profile = biology_engine.get_benchmark_profile("zongertinib")
 
-    # Raw observations must be present
-    obs_types = {o.observation_type for o in profile.raw_observations}
-    assert BiologyObservationType.IC50_BIOCHEMICAL in obs_types
-    assert BiologyObservationType.IC50_CELLULAR in obs_types
-    assert BiologyObservationType.SELECTIVITY_RATIO in obs_types
-    assert BiologyObservationType.CRISPR_DEPENDENCY in obs_types
-    assert BiologyObservationType.ANIMAL_EFFICACY in obs_types
-    assert BiologyObservationType.PATIENT_DERIVED_MODELS in obs_types
-    assert BiologyObservationType.CLINICAL_RESPONSE in obs_types
-
-    # Every score must have an explicit formula lineage
     required_lineages = [
         "potency_score",
         "selectivity_score",
@@ -183,8 +151,8 @@ def test_every_score_strictly_derived_from_evidence_and_lineage(
         assert lin_name in profile.lineages
         lineage = profile.lineages[lin_name]
         assert len(lineage.formula) > 0
-        assert len(lineage.inputs) > 0
-        assert len(lineage.raw_observation_ids) > 0, f"Lineage '{lin_name}' must reference raw observation IDs"
+        assert lineage.calculated_value is None
+        assert lineage.raw_observation_ids == []
 
 
 # ==============================================================================
@@ -195,9 +163,8 @@ def test_never_manually_assign_scores_when_evidence_is_missing(
     biology_engine: BiologyIntelligenceEngine,
 ) -> None:
     """
-    Invariant: When evidence is missing, the engine MUST NOT hallucinate or
-    fabricate scores to make a dashboard look complete. It must return 0.0 /
-    INSUFFICIENT_EVIDENCE, record explicit unknowns, and penalize confidence.
+    Invariant: When evidence is missing, the engine must return unavailable
+    scores, INSUFFICIENT_EVIDENCE dimensions, and explicit unknowns.
     """
     empty_asset_id = "completely_untested_chemical"
     profile = biology_engine.evaluate_asset(
@@ -206,13 +173,14 @@ def test_never_manually_assign_scores_when_evidence_is_missing(
         custom_observations=[],
     )
 
-    # All scores should be 0.0 because no empirical evidence exists
-    assert profile.potency_score == 0.0
-    assert profile.selectivity_score == 0.0
-    assert profile.biomarker_score == 0.0
-    assert profile.mechanistic_confidence == 0.0
-    assert profile.biology_validation_score == 0.0
-    assert profile.translational_readiness == 0.0
+    assert profile.potency_score is None
+    assert profile.selectivity_score is None
+    assert profile.biomarker_score is None
+    assert profile.mechanistic_confidence is None
+    assert profile.biology_validation_score is None
+    assert profile.translational_readiness is None
+    assert profile.overall_confidence is None
+    assert any("scores and confidence are unavailable" in item.lower() for item in profile.unknowns)
 
     # All dimensions should be flagged as INSUFFICIENT_EVIDENCE
     for dim_eval in profile.dimensions.values():
@@ -223,8 +191,7 @@ def test_never_manually_assign_scores_when_evidence_is_missing(
     assert any("potency" in u.lower() or "ic50" in u.lower() for u in profile.unknowns)
     assert any("selectivity" in u.lower() for u in profile.unknowns)
 
-    # Overall confidence must be heavily penalized
-    assert profile.overall_confidence <= 0.30
+    assert profile.overall_confidence is None
 
 
 # ==============================================================================
@@ -287,16 +254,17 @@ def test_potency_score_scaling_with_raw_ic50(biology_engine: BiologyIntelligence
     assert profile_weak.potency_score <= 25.0
 
 
-def test_selectivity_score_differentiates_selective_vs_non_selective(
+def test_unverified_selectivity_is_not_ranked_against_poziotinib(
     biology_engine: BiologyIntelligenceEngine,
 ) -> None:
     """
-    Compares Zongertinib (59x selective) vs Poziotinib (1.2x selective, narrow window).
+    Unverified zongertinib selectivity is unavailable; only observed Poziotinib
+    inputs may produce a numeric score.
     """
     zong_profile = biology_engine.get_benchmark_profile("zongertinib")
     pozi_profile = biology_engine.get_benchmark_profile("poziotinib")
 
-    assert zong_profile.selectivity_score >= 85.0
+    assert zong_profile.selectivity_score is None
     assert pozi_profile.selectivity_score <= 25.0
     assert "off-target kinome hit rate" in pozi_profile.lineages["selectivity_score"].evidence_gaps[0].lower()
 
@@ -305,14 +273,13 @@ def test_translational_readiness_preclinical_vs_clinical(
     biology_engine: BiologyIntelligenceEngine,
 ) -> None:
     """
-    Verifies that OX-HER2-01 (Preclinical program without human trials)
-    has Translational Readiness capped at its preclinical limit,
-    while Zongertinib (Phase 2 with 73.8% clinical ORR) achieves high readiness.
+    Verifies that unsupported zongertinib observations do not produce a
+    translational score, while existing OX-HER2-01 observations remain evaluated.
     """
     zong = biology_engine.get_benchmark_profile("zongertinib")
     ox = biology_engine.get_benchmark_profile("ox-her2-01")
 
-    assert zong.translational_readiness >= 90.0
+    assert zong.translational_readiness is None
     # OX-HER2-01 has in vivo TGI (35 pts) and 2 model classes (18 pts) = 53.0 pts, but 0 human clinical points
     assert ox.translational_readiness <= 60.0
 
@@ -341,10 +308,15 @@ def test_all_five_benchmark_profiles_evaluated(biology_engine: BiologyIntelligen
     assert asset_ids == {"zongertinib", "tucatinib", "poziotinib", "neratinib", "ox-her2-01"}
 
     for p in benchmarks:
-        assert len(p.raw_observations) > 0
+        if p.asset_id == "zongertinib":
+            assert p.raw_observations == []
+            assert p.overall_confidence is None
+        else:
+            assert len(p.raw_observations) > 0
         assert len(p.dimensions) == 12
         assert len(p.lineages) == 6
-        assert 0.0 <= p.overall_confidence <= 1.0
+        if p.asset_id != "zongertinib":
+            assert 0.0 <= p.overall_confidence <= 1.0
 
 
 # ==============================================================================
@@ -366,10 +338,10 @@ def test_api_biology_profile(client: TestClient) -> None:
     assert resp.status_code == 200
     data = resp.json()
     assert data["asset_id"] == "zongertinib"
-    assert data["potency_score"] >= 85.0
+    assert data["potency_score"] is None
     assert "dimensions" in data
     assert "lineages" in data
-    assert len(data["raw_observations"]) > 0
+    assert data["raw_observations"] == []
 
 
 def test_api_biology_evaluate_custom(client: TestClient) -> None:
@@ -402,7 +374,4 @@ def test_api_biology_raw_observations(client: TestClient) -> None:
     resp = client.get("/api/v1/biology/observations/zongertinib")
     assert resp.status_code == 200
     data = resp.json()
-    assert len(data) >= 10
-    param_names = [o["parameter_name"] for o in data]
-    assert "IC50_biochemical_HER2_WT" in param_names
-    assert "selectivity_ratio_WT_EGFR" in param_names
+    assert data == []

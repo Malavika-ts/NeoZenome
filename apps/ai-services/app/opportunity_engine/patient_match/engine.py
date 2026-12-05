@@ -89,26 +89,20 @@ class PatientMatchEngine:
             cns_benefit = False
 
             if a.id == "zongertinib":
-                if has_her2_activating_mutation:
-                    score += 35
-                    reasons.append("High sensitivity to HER2 activating kinase domain mutations (L755S/V777L).")
-                if query.has_cns_metastases:
-                    score += 15
-                    reasons.append("Blood-brain barrier penetration provides intracranial therapeutic coverage.")
-                    cns_benefit = True
-                if "ER-positive" in query.hormone_receptor_status:
-                    combos = "+ Fulvestrant / Endocrine therapy"
-                    resistance.append("Compensatory ER transcriptional activation expected without endocrine partner.")
+                reasons.append(
+                    "Zongertinib is approved for HER2 TKD activating mutation-positive non-squamous NSCLC; "
+                    "clinical benefit is not established for this breast cancer profile or its CNS metastases."
+                )
                 matches.append(
                     PatientMatchItem(
                         asset_id=a.id,
                         asset_name=a.name,
-                        match_score=min(100, score),
-                        match_tier="Primary Match" if score >= 80 else "Alternative",
-                        rationale="; ".join(reasons) or "Mutant-selective HER2 targeting.",
-                        recommended_combination=combos or "+ Trastuzumab",
-                        resistance_risks_identified=resistance or ["PI3K/AKT bypass"],
-                        cns_benefit_expected=cns_benefit,
+                        match_score=None,
+                        match_tier="Insufficient Evidence",
+                        rationale=" ".join(reasons),
+                        recommended_combination="Insufficient evidence; no combination recommendation",
+                        resistance_risks_identified=[],
+                        cns_benefit_expected=None,
                     )
                 )
 
@@ -155,14 +149,15 @@ class PatientMatchEngine:
                     )
                 )
 
-        matches.sort(key=lambda x: x.match_score, reverse=True)
+        matches.sort(key=lambda x: x.match_score if x.match_score is not None else -1, reverse=True)
 
         return PatientMatchResult(
             patient_query=query,
             matches=matches,
             biomarker_interpretation=(
-                "Patient exhibits activating HER2 kinase mutations with CNS metastasis risk. "
-                "Mutant-selective, brain-penetrant inhibitors (e.g. Zongertinib) offer optimal therapeutic index."
+                "The query includes activating HER2 kinase mutations and CNS metastases. "
+                "Zongertinib's approved indication is HER2 TKD activating mutation-positive non-squamous NSCLC; "
+                "clinical benefit in this breast cancer/CNS profile is not established."
             ),
             calculation_lineage="MatchScore = 0.40 * TargetExpression + 0.35 * MutationSensitivity + 0.25 * CNSPenetrationPotential",
         )
@@ -206,195 +201,264 @@ class PatientMatchEngine:
         Returns canonical profile with Best, Secondary, Excluded populations,
         biomarker strategy, match score, and confidence.
         """
-        if asset_id in self._profiles:
-            return self._profiles[asset_id]
-
-        # Dynamic fallback for unindexed asset
-        return AssetPatientMatchProfile(
-            asset_id=asset_id,
-            asset_name=asset_id.capitalize(),
-            best_patient_population=PopulationRecommendation(
-                tier=PopulationTier.BEST,
-                name="Biomarker-positive target-dependent population",
-                description="Patients exhibiting primary target overexpression or activating alterations.",
-                disease_subtype="Oncology target-defined solid tumors",
-                biomarker="Target dependency",
-                line_of_therapy="2L+ Metastatic",
-                cns_status="Unselected",
-                mechanistic_rationale="Hypothesized on-target engagement.",
-                evidence_summary="Early preclinical and biochemical rationale.",
-                evidence_citations=[],
-            ),
-            secondary_patient_population=PopulationRecommendation(
-                tier=PopulationTier.SECONDARY,
-                name="Alternative refractory solid tumor cohorts",
-                description="Broader indication expansion cohorts.",
-                disease_subtype="Advanced refractory malignancies",
-                biomarker="Target expression",
-                line_of_therapy="3L+ Late Stage",
-                cns_status="Non-CNS disease",
-                mechanistic_rationale="Secondary pathway inhibition.",
-                evidence_summary="Extrapolated mechanistic rationale.",
-                evidence_citations=[],
-            ),
-            excluded_patient_population=PopulationRecommendation(
-                tier=PopulationTier.EXCLUDED,
-                name="Target-negative or bypass resistance cohorts",
-                description="Tumors lacking intended target or harboring active bypass signaling.",
-                disease_subtype="Unselected oncology tumors",
-                biomarker="Target negative",
-                line_of_therapy="All lines",
-                cns_status="All",
-                mechanistic_rationale="Lack of target binding substrate.",
-                evidence_summary="Biological absence of target.",
-                evidence_citations=[],
-            ),
-            biomarker_strategy=BiomarkerStrategy(
-                primary_biomarker="Target alteration",
-                assay_modality="NGS / IHC panel",
-                stratification_hypothesis="Enrich for target engagement",
-                feasibility="Standard commercial assays",
-            ),
-            patient_match_score=50.0,
-            confidence=0.50,
-            mechanism="Target inhibition",
-        )
+        profile = self._profiles.get(asset_id.casefold())
+        if profile is None:
+            raise KeyError(
+                f"NOT_YET_INGESTED: no verified patient-match profile is registered for '{asset_id}'."
+            )
+        return profile
 
     def list_benchmark_profiles(self) -> List[AssetPatientMatchProfile]:
         """Returns profiles for all benchmark assets."""
         return list(self._profiles.values())
 
+
     def match_cohort_scenario(self, query: PatientCohortQuery) -> PatientMatchScenarioResponse:
         """
-        Evaluates a defined patient cohort scenario (e.g. 'ER+/HER2-mutant breast cancer
-        after CDK4/6 progression') across candidate assets and returns ranked matches.
+        Prototype cohort-to-asset profile concordance.
+        Scores are not clinical probabilities or treatment recommendations.
         """
-        q_str = f"{query.disease_subtype} {query.mutation or ''} {query.biomarker or ''} {query.resistance_state or ''} {' '.join(query.prior_therapy)}".lower()
+        import re
 
-        is_her2_mutant = any(m in q_str for m in ["l755s", "v777l", "exon 20", "mutant", "mutation"])
-        is_er_positive = any(e in q_str for e in ["er+", "er-positive", "hr+", "estrogen"])
-        is_post_cdk46 = any(p in q_str for p in ["cdk4/6", "cdk4", "cdk6", "palbociclib", "ribociclib", "abemaciclib", "post-cdk"])
-        is_her2_amplified = any(a in q_str for a in ["amplif", "ihc 3+", "fish+"])
-        has_cns = any(c in q_str for c in ["cns", "brain", "intracranial"])
+        weights = {
+            "disease_subtype": 12,
+            "mutation": 18,
+            "expression": 8,
+            "amplification": 12,
+            "protein_expression": 8,
+            "biomarker": 14,
+            "prior_therapy": 10,
+            "resistance_state": 8,
+            "line_of_therapy": 5,
+            "cns_status": 5,
+        }
+
+        query_values = {
+            key: getattr(query, key, None)
+            for key in weights
+        }
+
+        def normalize(value: Any) -> str:
+            if value is None:
+                return ""
+            return re.sub(r"[^a-z0-9]+", " ", str(value).lower()).strip()
+
+        stop_words = {
+            "and", "or", "the", "with", "in", "for", "of", "to",
+            "after", "following", "patients", "patient", "all",
+            "cancer", "tumor", "tumors", "disease", "metastatic",
+            "advanced", "stage", "positive", "negative",
+        }
+
+        def similarity(query_value: Any, profile_value: Any) -> float:
+            q_text = normalize(query_value)
+            p_text = normalize(profile_value)
+
+            if not q_text or not p_text:
+                return 0.0
+
+            if q_text in p_text or p_text in q_text:
+                return 1.0
+
+            q_tokens = {
+                token for token in q_text.split()
+                if token not in stop_words
+            }
+            p_tokens = {
+                token for token in p_text.split()
+                if token not in stop_words
+            }
+
+            if not q_tokens or not p_tokens:
+                return 0.0
+
+            overlap = len(q_tokens.intersection(p_tokens))
+            return min(1.0, overlap / min(len(q_tokens), len(p_tokens)))
+
+        def compare_population(population: PopulationRecommendation):
+            profile_values = {
+                "disease_subtype": population.disease_subtype,
+                "mutation": population.mutation,
+                "expression": population.expression,
+                "amplification": population.amplification,
+                "protein_expression": population.protein_expression,
+                "biomarker": population.biomarker,
+                "prior_therapy": population.prior_therapy,
+                "resistance_state": population.resistance_state,
+                "line_of_therapy": population.line_of_therapy,
+                "cns_status": population.cns_status,
+            }
+
+            total_supplied_weight = sum(
+                weight
+                for key, weight in weights.items()
+                if query_values[key]
+            )
+
+            assessed_weight = 0
+            weighted_score = 0.0
+            matched = []
+            conflicting = []
+            not_assessed = []
+
+            for key, weight in weights.items():
+                supplied = query_values[key]
+                expected = profile_values[key]
+                label = key.replace("_", " ").title()
+
+                if supplied is None or supplied == "" or supplied == []:
+                    not_assessed.append(f"{label}: not supplied")
+                    continue
+
+                if expected is None or expected == "" or expected == []:
+                    not_assessed.append(
+                        f"{label}: unavailable in population profile"
+                    )
+                    continue
+
+                assessed_weight += weight
+
+                if key == "prior_therapy":
+                    scores = [
+                        similarity(item, expected_item)
+                        for item in supplied
+                        for expected_item in expected
+                    ]
+                    score = (
+                        sum(scores) / len(supplied)
+                        if scores and supplied
+                        else 0.0
+                    )
+                else:
+                    score = similarity(supplied, expected)
+
+                weighted_score += weight * score
+
+                if score >= 0.35:
+                    matched.append(
+                        f"{label}: profile concordance ({score:.0%})"
+                    )
+                elif score <= 0.10:
+                    conflicting.append(
+                        f"{label}: no clear profile concordance"
+                    )
+                else:
+                    matched.append(
+                        f"{label}: partial profile concordance ({score:.0%})"
+                    )
+
+            match_score = (
+                (weighted_score / total_supplied_weight) * 100
+                if total_supplied_weight
+                else 0.0
+            )
+
+            coverage = (
+                assessed_weight / total_supplied_weight
+                if total_supplied_weight
+                else 0.0
+            )
+
+            return (
+                round(max(0.0, min(100.0, match_score)), 2),
+                round(max(0.0, min(1.0, coverage)), 3),
+                matched,
+                conflicting,
+                not_assessed,
+            )
 
         ranked_candidates: List[CandidateAssetMatchRank] = []
 
-        # 1. Zongertinib
-        zong_score = 50.0
-        zong_reasons = []
-        if is_her2_mutant:
-            zong_score += 30.0
-            zong_reasons.append("High potency against HER2 kinase domain mutations (L755S, V777L, Exon 20ins)")
-        if is_er_positive and is_post_cdk46:
-            zong_score += 15.0
-            zong_reasons.append("Addresses acquired ERBB2-mediated resistance post-CDK4/6 progression")
-        if has_cns:
-            zong_score += 10.0
-            zong_reasons.append("BBB penetration protects against intracranial progression")
-        zong_combo = "+ Fulvestrant (anti-estrogen) to prevent compensatory ER reactivation" if is_er_positive else "+ Chemotherapy"
-        ranked_candidates.append(
-            CandidateAssetMatchRank(
-                asset_id="zongertinib",
-                asset_name="Zongertinib (BI 1810631)",
-                match_score=min(100.0, zong_score),
-                rank=1,
-                population_fit="Elite Match: Mutant-selective TKI addresses post-CDK4/6 ERBB2 gatekeeper activation while sparing wild-type EGFR.",
-                mechanistic_synergy="; ".join(zong_reasons),
-                recommended_combination=zong_combo,
-                evidence_citations=[
-                    "Wilding et al. Nature Cancer 2024; PMID:38718468",
-                    "Beamion LUNG-1 Phase 1b/2 Trial (NCT04886804)",
-                    "MutHER Trial: Fulvestrant + HER2 TKI in ER+/HER2-mutant mBC",
-                ],
+        for asset_id, profile in self._profiles.items():
+            population_options = [
+                profile.best_patient_population,
+                profile.secondary_patient_population,
+            ]
+
+            comparisons = [
+                (population, compare_population(population))
+                for population in population_options
+            ]
+
+            selected_population, result = max(
+                comparisons,
+                key=lambda item: item[1][0],
             )
+
+            score, coverage, matched, conflicting, not_assessed = result
+
+            evidence_citations = [
+                str(item.get("citation") or item.get("source"))
+                for item in selected_population.evidence_citations
+                if item.get("citation") or item.get("source")
+            ]
+
+            mechanism = selected_population.mechanistic_rationale or (
+                profile.mechanism
+            )
+
+            if asset_id == "ox-her2-01":
+                mechanism = (
+                    "Preclinical research hypothesis only. "
+                    + mechanism
+                )
+                evidence_citations.append(
+                    "Evidence maturity: preclinical academic program; "
+                    "not established clinical efficacy."
+                )
+
+            ranked_candidates.append(
+                CandidateAssetMatchRank(
+                    asset_id=asset_id,
+                    asset_name=profile.asset_name,
+                    match_score=score,
+                    rank=0,
+                    population_fit=(
+                        f"{selected_population.tier.value}: "
+                        f"{selected_population.name}"
+                    ),
+                    mechanistic_synergy=mechanism,
+                    recommended_combination=None,
+                    evidence_citations=evidence_citations,
+                    matched_criteria=matched,
+                    conflicting_criteria=conflicting,
+                    not_assessed_criteria=not_assessed,
+                    score_coverage=coverage,
+                )
+            )
+
+        ranked_candidates.sort(
+            key=lambda candidate: (
+                candidate.match_score,
+                candidate.score_coverage,
+            ),
+            reverse=True,
         )
 
-        # 2. Neratinib
-        ner_score = 45.0
-        ner_reasons = []
-        if is_her2_mutant:
-            ner_score += 20.0
-            ner_reasons.append("Clinically validated in MutHER trial for HER2-mutant breast cancer")
-        if is_er_positive:
-            ner_score += 10.0
-            ner_reasons.append("Synergy with fulvestrant demonstrated clinically")
-        if not is_her2_amplified:
-            ner_score -= 8.0
-            ner_reasons.append("Narrower therapeutic window in non-amplified setting due to wild-type EGFR diarrhea")
-        ranked_candidates.append(
-            CandidateAssetMatchRank(
-                asset_id="neratinib",
-                asset_name="Neratinib (Nerlynx)",
-                match_score=max(0.0, min(100.0, ner_score)),
-                rank=2,
-                population_fit="Secondary Option: Active in HER2-mutant breast cancer but compromised by 40% Grade 3 diarrhea toxicity burden.",
-                mechanistic_synergy="; ".join(ner_reasons),
-                recommended_combination="+ Fulvestrant + intensive loperamide prophylaxis",
-                evidence_citations=[
-                    "Smyth et al. Clin Cancer Res 2020 (MutHER Trial); PMID:32457111",
-                    "Lancet Oncology 2016 (ExteNET Trial); PMID:26874378",
-                ],
-            )
-        )
+        for rank, candidate in enumerate(ranked_candidates, start=1):
+            candidate.rank = rank
 
-        # 3. Tucatinib
-        tuc_score = 40.0
-        tuc_reasons = []
-        if is_her2_amplified:
-            tuc_score += 35.0
-            tuc_reasons.append("Standard of care in HER2-amplified disease with OS advantage")
-        elif is_her2_mutant:
-            tuc_score += 12.0
-            tuc_reasons.append("Moderate activity in HER2 mutants; primarily optimized for amplification")
-        if has_cns:
-            tuc_score += 15.0
-            tuc_reasons.append("Proven intracranial overall survival benefit (HER2CLIMB)")
-        ranked_candidates.append(
-            CandidateAssetMatchRank(
-                asset_id="tucatinib",
-                asset_name="Tucatinib (Tukysa)",
-                match_score=min(100.0, tuc_score),
-                rank=3,
-                population_fit="Alternative / Benchmark: Optimal for amplified HER2+ disease with brain metastases; investigational in non-amplified mutant setting.",
-                mechanistic_synergy="; ".join(tuc_reasons),
-                recommended_combination="+ Trastuzumab + Capecitabine",
-                evidence_citations=["Murthy et al. NEJM 2020; PMID:31825569"],
-            )
-        )
+        if ranked_candidates:
+            best_asset_id = ranked_candidates[0].asset_id
+            best_profile = self._profiles[best_asset_id]
+            best_score = ranked_candidates[0].match_score
+            best_coverage = ranked_candidates[0].score_coverage
 
-        # 4. Poziotinib
-        poz_score = 25.0
-        if is_her2_mutant and "exon 20" in q_str:
-            poz_score += 20.0
+            interpretation = (
+                f"Prototype profile-concordance analysis identified "
+                f"{best_profile.asset_name} as the highest-ranked asset "
+                f"for the supplied cohort, with a score of {best_score:.2f}/100 "
+                f"and criterion coverage of {best_coverage:.0%}. "
+                f"This is a research prioritization result, not a clinical "
+                f"prediction, treatment recommendation, or estimate of "
+                f"patient benefit. Evidence maturity and clinical eligibility "
+                f"require independent review."
+            )
         else:
-            poz_score -= 10.0
-        ranked_candidates.append(
-            CandidateAssetMatchRank(
-                asset_id="poziotinib",
-                asset_name="Poziotinib (HM781-36B)",
-                match_score=max(0.0, min(100.0, poz_score)),
-                rank=4,
-                population_fit="Sub-optimal / Excluded: Narrow therapeutic index (26% Grade 3+ diarrhea) and FDA CRL preclude routine positioning.",
-                mechanistic_synergy="Non-selective steric inhibition of ErbB family kinases.",
-                recommended_combination="Not recommended due to severe toxicity and dose reductions",
-                evidence_citations=["Le et al. JCO 2022 (ZENITH20); PMID:35235434"],
+            best_profile = next(iter(self._profiles.values()))
+            interpretation = (
+                "No canonical asset profiles were available for comparison."
             )
-        )
-
-        # Sort descending by match score
-        ranked_candidates.sort(key=lambda c: c.match_score, reverse=True)
-        for idx, cand in enumerate(ranked_candidates, start=1):
-            cand.rank = idx
-
-        best_asset_id = ranked_candidates[0].asset_id
-        best_profile = self.get_asset_patient_match(best_asset_id)
-
-        interpretation = (
-            f"For patients with {query.disease_subtype} harboring {query.mutation or query.biomarker or 'target alterations'} "
-            f"following {', '.join(query.prior_therapy) or 'prior therapy'}, "
-            f"{best_profile.asset_name} provides the highest therapeutic index. "
-            f"Mutant-selective inhibition circumvents wild-type EGFR gastrointestinal toxicity and addresses bypass resistance."
-        )
 
         return PatientMatchScenarioResponse(
             query=query,
@@ -404,6 +468,7 @@ class PatientMatchEngine:
             disclaimer=POPULATION_INTELLIGENCE_DISCLAIMER,
             evaluated_at=datetime.now(timezone.utc),
         )
+
 
     # ==============================================================================
     # Canonical Benchmark Data
@@ -417,63 +482,61 @@ class PatientMatchEngine:
                 asset_name="Zongertinib (BI 1810631)",
                 best_patient_population=PopulationRecommendation(
                     tier=PopulationTier.BEST,
-                    name="ER+/HER2-mutant metastatic breast cancer post-CDK4/6 progression, or HER2-mutant (Exon 20 insertion / L755S / V777L) pretreated NSCLC",
+                    name=(
+                        "FDA-approved population: adults with unresectable or metastatic non-squamous NSCLC "
+                        "with HER2 (ERBB2) tyrosine kinase domain activating mutations"
+                    ),
                     description=(
-                        "Patients with metastatic HR+/HER2-non-amplified breast cancer progressing after CDK4/6 inhibitors "
-                        "and endocrine therapy harboring somatic activating ERBB2 kinase domain mutations (L755S, V777L), "
-                        "or pretreated HER2-mutant advanced NSCLC with active/stable CNS metastases."
+                        "This reflects the current US FDA indication under accelerated approval. It is not a "
+                        "patient-specific treatment recommendation."
                     ),
-                    disease_subtype="HR+/HER2- Metastatic Breast Cancer or Advanced NSCLC",
-                    mutation="HER2 activating kinase mutations (L755S, V777L, Exon 20 insertions)",
-                    expression="ER-positive (in breast cancer cohort); wild-type EGFR sparing",
-                    amplification="HER2 non-amplified (IHC 1+/2+, FISH ratio < 2.0)",
-                    protein_expression="ER Allred 7-8, HER2 normal/low",
-                    biomarker="Activating HER2 kinase domain mutation (somatic)",
-                    line_of_therapy="2L+ Metastatic (post-CDK4/6 and aromatase inhibitor)",
-                    prior_therapy=["CDK4/6 inhibitor (palbociclib, ribociclib, abemaciclib)", "Letrozole / Anastrozole", "Platinum chemo (in NSCLC)"],
-                    resistance_state="Acquired resistance to CDK4/6 inhibition via ERBB2 kinase hyperactivation",
-                    cns_status="Active or stable brain metastases covered by high intracranial exposure",
+                    disease_subtype="Unresectable or metastatic non-squamous NSCLC",
+                    mutation="HER2 (ERBB2) tyrosine kinase domain activating mutation",
+                    biomarker="HER2 (ERBB2) tyrosine kinase domain activating mutation",
+                    line_of_therapy="1L and previously treated metastatic NSCLC (per FDA NDA 219042)",
+                    cns_status="47% confirmed intracranial ORR (95% CI 30-64; n=30) by RANO-BM in Cohort 4 active brain metastases (Heymach et al. NEJM 2026; PMID:41985129)",
                     mechanistic_rationale=(
-                        "Zongertinib selectively inhibits mutant HER2 with >59-fold selectivity over wild-type EGFR, "
-                        "preventing dose-limiting diarrhea. Combining with fulvestrant prevents compensatory ER transcriptional "
-                        "reactivation and reverses acquired endocrine resistance."
+                        "Selective covalent HER2 TKI sparing wild-type EGFR, with confirmed systemic and RANO-BM intracranial "
+                        "activity in HER2 TKD-mutant NSCLC (PMID:40293180, PMID:41985129). Clinical efficacy of PIK3CA + fulvestrant "
+                        "co-targeting in ER+/HER2-mutant breast cancer remains unestablished (NCT07619066 not yet recruiting)."
                     ),
-                    evidence_summary="73.8% confirmed ORR in Beamion LUNG-1; preclinical tumor regression in ER+/HER2-mutant PDX models.",
+                    evidence_summary=(
+                        "FDA NDA 219042 accelerated approval (1L ORR 76%, N=72; 2L+ ORR 75%, N=71) and NEJM Cohort 4 (47% iORR, n=30). "
+                        "Prototype match score remains unavailable without a validated matching model."
+                    ),
                     evidence_citations=[
                         {
-                            "source": "Nature Cancer 2024",
-                            "citation": "Wilding et al. Selective HER2 oncogenic mutant inhibition by BI 1810631 (Zongertinib); PMID:38718468",
-                            "pmid": "38718468",
+                            "source": "FDA prescribing information",
+                            "citation": "HERNEXEOS (zongertinib), NDA 219042; accelerated approval (effective 2026-08-13)",
+                            "url": "https://api.fda.gov/drug/label.json?search=openfda.brand_name:%22HERNEXEOS%22&limit=1",
+                        },
+                        {
+                            "source": "NEJM 2025",
+                            "citation": "Heymach JV et al. Zongertinib in Previously Treated HER2-Mutant NSCLC; PMID:40293180",
+                            "pmid": "40293180",
+                        },
+                        {
+                            "source": "NEJM 2026",
+                            "citation": "Heymach JV et al. First-Line Zongertinib & Cohort 4 Active Brain Metastases; PMID:41985129",
+                            "pmid": "41985129",
                         },
                         {
                             "source": "ClinicalTrials.gov",
-                            "citation": "Beamion LUNG-1 Trial in HER2-mutant solid tumors (NCT04886804)",
+                            "citation": "Beamion LUNG-1 registry record (NCT04886804)",
                             "nct_id": "NCT04886804",
                         },
                     ],
                 ),
                 secondary_patient_population=PopulationRecommendation(
                     tier=PopulationTier.SECONDARY,
-                    name="HER2-amplified solid tumors refractory to anti-HER2 antibodies requiring brain penetration",
-                    description="HER2-amplified metastatic solid tumors with intracranial progression refractory to trastuzumab and ADCs.",
-                    disease_subtype="HER2+ Metastatic Breast Cancer and mCRC",
-                    mutation="Wild-type or co-mutated",
-                    expression="HER2 overexpression",
-                    amplification="HER2-amplified (IHC 3+ or FISH+)",
-                    protein_expression="HER2 high (IHC 3+)",
-                    biomarker="HER2 Amplification / Overexpression",
-                    line_of_therapy="3L+ Late Stage",
-                    prior_therapy=["Trastuzumab", "Pertuzumab", "Trastuzumab deruxtecan"],
-                    resistance_state="Anti-HER2 antibody refractory with CNS progression",
-                    cns_status="Active brain metastases",
-                    mechanistic_rationale="Brain-penetrant TKI overcomes blood-brain barrier exclusion of antibody-drug conjugates.",
-                    evidence_summary="Intracranial Ba/F3 xenograft disease regression and 65% intracranial ORR.",
-                    evidence_citations=[
-                        {
-                            "source": "Nature Cancer 2024",
-                            "citation": "Wilding et al. PMID:38718468",
-                        }
-                    ],
+                    name="Other HER2-driven cancers outside the current FDA indication",
+                    description="Evidence reviewed here is insufficient to recommend ER+/HER2-mutant breast cancer (e.g. + fulvestrant, AGATHA NCT07619066).",
+                    disease_subtype="Other solid tumors",
+                    biomarker="HER2 alteration; subtype-specific evidence required",
+                    line_of_therapy="Investigational",
+                    cns_status="Not established outside NSCLC",
+                    mechanistic_rationale="Biological plausibility is not evidence of clinical benefit in HR+/HER2-mutant breast cancer with PIK3CA co-mutations.",
+                    evidence_summary="NCT07619066 (zongertinib + fulvestrant) is not yet recruiting; no human PFS data exist.",
                 ),
                 excluded_patient_population=PopulationRecommendation(
                     tier=PopulationTier.EXCLUDED,
@@ -490,20 +553,19 @@ class PatientMatchEngine:
                     resistance_state="No target dependency",
                     cns_status="All",
                     mechanistic_rationale="Absence of oncogenic target makes selective inhibition therapeutically ineffective.",
-                    evidence_summary="Lack of biological response in HER2-wild-type cell lines (IC50 > 1000 nM).",
+                    evidence_summary="Not within the current FDA-labeled population; no individual treatment inference is made.",
                     evidence_citations=[],
                 ),
                 biomarker_strategy=BiomarkerStrategy(
-                    primary_biomarker="Activating HER2 Kinase Domain Mutations (L755S, V777L, Exon 20 insertion)",
-                    assay_modality="Next-Generation Sequencing (NGS) liquid biopsy (ctDNA) or tissue panel (e.g. Guardant360, FoundationOne)",
-                    stratification_hypothesis="Enrich exclusively for somatic kinase domain activating alterations; mandatory ER co-testing in breast cancer",
-                    feasibility="High; covered by standard commercial pan-cancer NGS panels",
-                    companion_diagnostic="FDA Breakthrough companion diagnostic protocol in Beamion LUNG-1",
-                    co_testing_requirements=["ER/PR immunohistochemistry in breast cancer", "Liquid biopsy ctDNA for secondary gatekeeper monitoring"],
+                    primary_biomarker="HER2 (ERBB2) tyrosine kinase domain activating mutation",
+                    assay_modality="FDA-authorized test, as specified by the current prescribing information",
+                    stratification_hypothesis="Use the biomarker definition in the current FDA label; no additional subgroup hypothesis is asserted.",
+                    feasibility="Requires an FDA-authorized test",
+                    companion_diagnostic="Refer to current FDA-authorized test information",
                 ),
-                patient_match_score=94.0,
-                confidence=0.94,
-                mechanism="Selective covalent ATP-competitive inhibition of mutant HER2 sparing wild-type EGFR with blood-brain barrier transit.",
+                patient_match_score=None,
+                confidence=None,
+                mechanism="Covalent HER2 kinase inhibition sparing wild-type EGFR; 47% iORR in active NSCLC brain metastases (Cohort 4).",
             ),
 
             # 2. Tucatinib (Tukysa)
@@ -531,7 +593,12 @@ class PatientMatchEngine:
                             "source": "NEJM 2020",
                             "citation": "Murthy et al. Tucatinib, Trastuzumab, and Capecitabine for HER2-Positive Metastatic Breast Cancer; PMID:31825569",
                             "pmid": "31825569",
-                        }
+                        },
+                        {
+                            "source": "JCO 2020",
+                            "citation": "Lin NU et al. Intracranial Efficacy and Survival in HER2CLIMB; PMID:32468955",
+                            "pmid": "32468955",
+                        },
                     ],
                 ),
                 secondary_patient_population=PopulationRecommendation(
@@ -549,11 +616,12 @@ class PatientMatchEngine:
                     resistance_state="Chemo-refractory CRC",
                     cns_status="Non-CNS predominant",
                     mechanistic_rationale="Dual HER2 blockade achieves durable tumor suppression in RAS wild-type CRC.",
-                    evidence_summary="MOUNTAINEER trial confirmed 38.1% ORR leading to FDA accelerated approval.",
+                    evidence_summary="MOUNTAINEER trial confirmed 39.3% ORR (final analysis) leading to FDA accelerated approval.",
                     evidence_citations=[
                         {
-                            "source": "Lancet Oncology 2023",
-                            "citation": "Strickler et al. MOUNTAINEER trial; PMID:36577416",
+                            "source": "Nat Commun 2026",
+                            "citation": "Strickler et al. MOUNTAINEER final analysis; PMID:41526345",
+                            "pmid": "41526345",
                         }
                     ],
                 ),
@@ -593,21 +661,21 @@ class PatientMatchEngine:
                 asset_name="Poziotinib (HM781-36B)",
                 best_patient_population=PopulationRecommendation(
                     tier=PopulationTier.BEST,
-                    name="HER2 Exon 20 insertion NSCLC with no standard therapy options in geographies where accelerated T-DXd is unavailable",
-                    description="Previously treated HER2 Exon 20 insertion mutant NSCLC lacking alternative options.",
+                    name="HER2 Exon 20 insertion NSCLC (program terminated following Nov 2022 FDA CRL)",
+                    description="Previously treated HER2 Exon 20 insertion mutant NSCLC evaluated in ZENITH20 Cohort 2.",
                     disease_subtype="HER2 Exon 20 insertion NSCLC",
                     mutation="HER2 Exon 20 insertion",
                     expression="Unselected",
                     amplification="Non-amplified",
                     protein_expression="Normal",
                     biomarker="HER2 Exon 20 insertion",
-                    line_of_therapy="2L+ Refractory",
+                    line_of_therapy="2L+ Refractory (Program Terminated)",
                     prior_therapy=["Platinum chemotherapy"],
                     resistance_state="Platinum-refractory",
                     cns_status="Non-CNS disease",
                     mechanistic_rationale="Steric fitting into restricted exon 20 insertion drug binding pocket.",
-                    evidence_summary="27.8% ORR in ZENITH20 Cohort 2; narrow therapeutic index with 26% Grade 3+ diarrhea.",
-                    evidence_citations=[{"source": "JCO 2022", "citation": "Le et al. PMID:35235434"}],
+                    evidence_summary="27.8% ORR in ZENITH20 Cohort 2 (n=90); narrow therapeutic index with 25.6% Grade >=3 diarrhea and 76.7% dose reductions.",
+                    evidence_citations=[{"source": "JCO 2022", "pmid": "34843401", "citation": "Le X et al. PMID:34843401; DOI:10.1200/JCO.21.01323"}],
                 ),
                 secondary_patient_population=PopulationRecommendation(
                     tier=PopulationTier.SECONDARY,
@@ -618,19 +686,19 @@ class PatientMatchEngine:
                     line_of_therapy="2L+",
                     cns_status="Non-CNS",
                     mechanistic_rationale="Pan-ErbB exon 20 steric pocket binding.",
-                    evidence_summary="Marginal activity in ZENITH20 Cohort 1.",
+                    evidence_summary="13.9% ORR in ZENITH20 Cohort 1 (NCT03318939).",
                     evidence_citations=[],
                 ),
                 excluded_patient_population=PopulationRecommendation(
                     tier=PopulationTier.EXCLUDED,
-                    name="Patients intolerant to severe gastrointestinal toxicities; patients with active brain metastases; HER2 wild-type",
-                    description="Vulnerable patients unable to tolerate frequent dose interruptions; patients with intracranial CNS metastases.",
+                    name="Patients intolerant to severe gastrointestinal/cutaneous toxicities; patients with active brain metastases; HER2 wild-type",
+                    description="Vulnerable patients unable to tolerate frequent dose reductions (76.7%); patients with intracranial CNS metastases.",
                     disease_subtype="All oncology populations with comorbidities or brain mets",
                     biomarker="Any",
                     line_of_therapy="All",
                     cns_status="Active brain metastases",
-                    mechanistic_rationale="Severe wild-type EGFR inhibition causes 26% Grade 3+ diarrhea; low Kp,uu (0.03) excludes drug from CNS.",
-                    evidence_summary="FDA Complete Response Letter (CRL) issued November 2022 following negative ODAC vote.",
+                    mechanistic_rationale="Severe wild-type EGFR inhibition causes 48.9% Grade >=3 rash and 25.6% Grade >=3 diarrhea; low Kp,uu (0.03) limits CNS penetration.",
+                    evidence_summary="FDA Complete Response Letter (CRL) issued Nov 25, 2022 following 9-4 negative ODAC vote.",
                     evidence_citations=[],
                 ),
                 biomarker_strategy=BiomarkerStrategy(
@@ -664,7 +732,7 @@ class PatientMatchEngine:
                     cns_status="No CNS involvement",
                     mechanistic_rationale="Irreversible pan-HER inhibition provides extended receptor suppression preventing late distant recurrence in ER+/HER2+ tumors.",
                     evidence_summary="ExteNET Phase 3 trial demonstrated 5-year iDFS benefit (HR 0.73), concentrated in HR+ subset.",
-                    evidence_citations=[{"source": "Lancet Oncology 2016", "citation": "Chan et al. PMID:26874378"}],
+                    evidence_citations=[{"source": "Lancet Oncology 2016", "citation": "Chan et al. ExteNET, PMID:26874901"}],
                 ),
                 secondary_patient_population=PopulationRecommendation(
                     tier=PopulationTier.SECONDARY,
@@ -674,9 +742,18 @@ class PatientMatchEngine:
                     biomarker="HER2 kinase mutation (somatic)",
                     line_of_therapy="2L+ Metastatic",
                     cns_status="Stable CNS",
-                    mechanistic_rationale="Dual blockade with fulvestrant in MutHER trial.",
-                    evidence_summary="MutHER trial confirmed 30% ORR in fulvestrant combination.",
-                    evidence_citations=[{"source": "Clin Cancer Res 2020", "citation": "Smyth et al. PMID:32457111"}],
+                    mechanistic_rationale="MutHER studied neratinib, not zongertinib; its results cannot establish a zongertinib combination benefit.",
+                    evidence_summary=(
+                        "The MutHER publication enrolled 81 patients and reported similar overall response rates with "
+                        "or without ER blockade; it was not designed for direct comparison."
+                    ),
+                    evidence_citations=[
+                        {
+                            "source": "Cancer Discovery 2020",
+                            "citation": "Smyth et al. PMID:31806627",
+                            "pmid": "31806627",
+                        }
+                    ],
                 ),
                 excluded_patient_population=PopulationRecommendation(
                     tier=PopulationTier.EXCLUDED,

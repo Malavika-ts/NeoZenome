@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
@@ -22,12 +22,12 @@ class SourceRecord(BaseModel):
     source_id: str
     title: str
     abstract: str | None = None
-    authors: list[str] = []
+    authors: list[str] = Field(default_factory=list)
     published_date: datetime | None = None
     doi: str | None = None
     url: str | None = None
     source_updated_at: datetime | None = None
-    extra: dict[str, object] = {}
+    extra: dict[str, object] = Field(default_factory=dict)
 
 
 class PageResult(BaseModel):

@@ -63,7 +63,7 @@ class DiscoverEngine:
                         match_score=round(score, 1),
                         reason="; ".join(reasons) if reasons else "Matched baseline opportunity criteria.",
                         evidence=evidence,
-                        confidence=round(confidence, 2),
+                        confidence=round(confidence, 2) if confidence is not None else None,
                         unknowns=unknowns,
                         primary_indication=asset.get("primary_indication", ""),
                         stage=asset.get("stage", ""),
@@ -92,7 +92,7 @@ class DiscoverEngine:
         self,
         asset: Dict[str, Any],
         filters: StructuredDiscoverFilters,
-    ) -> tuple[float, List[str], List[Dict[str, Any]], List[str], float]:
+    ) -> tuple[float, List[str], List[Dict[str, Any]], List[str], Optional[float]]:
         """
         Scores an asset across the 14 filter dimensions.
         Returns (match_score, reasons, evidence, unknowns, confidence).
@@ -101,7 +101,11 @@ class DiscoverEngine:
         reasons: List[str] = []
         evidence: List[Dict[str, Any]] = list(asset.get("evidence", []))
         unknowns: List[str] = list(asset.get("unknowns", []))
-        confidence = asset.get("confidence", 0.90)
+        confidence = asset.get("confidence")
+        if confidence is None:
+            confidence_gap = "No calibrated confidence estimate is available for this asset."
+            if confidence_gap not in unknowns:
+                unknowns.append(confidence_gap)
 
         # 1. Target Filter
         if filters.target:
@@ -109,7 +113,7 @@ class DiscoverEngine:
                 score += 15.0
                 reasons.append(f"Potently inhibits target {filters.target.upper()}")
             else:
-                return 0.0, [], [], [], 0.0
+                return 0.0, [], [], [], None
 
         # 2. Disease / Indication Filter
         if filters.disease:
@@ -161,7 +165,10 @@ class DiscoverEngine:
             if asset.get("has_clinical_evidence", False):
                 score += 15.0
                 corr_orr = asset.get("clinical_orr")
-                reasons.append(f"Robust clinical response validated in trials (ORR: {corr_orr or 'Confirmed in Phase 1/2'})")
+                reasons.append(
+                    f"Clinical evidence is available; quantitative response estimate: "
+                    f"{corr_orr if corr_orr is not None else 'unavailable from verified sources'}"
+                )
             else:
                 score -= 20.0
 
@@ -169,7 +176,9 @@ class DiscoverEngine:
         if filters.safety:
             if asset.get("spares_wt_egfr", False):
                 score += 10.0
-                reasons.append("Spares wild-type EGFR, resulting in favorable tolerability and minimal severe diarrhea")
+                reasons.append(
+                    "The publication describes EGFR sparing; clinical safety rates are unavailable from verified sources."
+                )
             elif asset.get("diarrhea_rate_gr3", 0) > 20:
                 score -= 10.0
                 unknowns.append("Severe gastrointestinal toxicity (Grade 3+ diarrhea) could limit maximal dosing")
@@ -217,38 +226,48 @@ class DiscoverEngine:
                 "code_name": "BI-0631",
                 "target": "HER2",
                 "disease": "Non-Small Cell Lung Cancer",
-                "primary_indication": "HER2-mutant advanced NSCLC & mBC",
-                "stage": "PHASE_II",
+                "primary_indication": "Unresectable or metastatic non-squamous NSCLC with HER2 (ERBB2) tyrosine kinase domain activating mutations; FDA accelerated approval",
+                "stage": "APPROVED",
                 "modality": "SMALL_MOLECULE_TKI",
                 "owner": "Boehringer Ingelheim",
                 "is_mutant_selective": True,
                 "spares_wt_egfr": True,
                 "cns_penetration": True,
-                "brain_plasma_ratio": 0.42,
+                "brain_plasma_ratio": None,
                 "has_clinical_evidence": True,
-                "clinical_orr": "73.8% in Phase 1b/2",
-                "diarrhea_rate_gr3": 3.8,
-                "competitive_differentiation": ">59x selectivity margin over wild-type EGFR with brain penetration",
-                "is_academic_origin": True,
-                "academic_institution": "Boehringer Ingelheim Regional Center Vienna (RCV)",
+                "clinical_orr": "71% Cohort 1 (NEJM 2025); 76% Cohort 2 1L; 47% iORR Cohort 4 (NEJM 2026)",
+                "diarrhea_rate_gr3": 2.8,
+                "competitive_differentiation": "FDA-approved selective HER2 TKI (NDA 219042) with confirmed systemic and Cohort 4 RANO-BM intracranial activity (47% iORR, n=30)",
+                "is_academic_origin": False,
+                "academic_institution": None,
                 "licensing_status": "NO_PUBLIC_LICENSING_SIGNAL",
                 "commercial_potential_high": True,
-                "confidence": 0.96,
+                "confidence": None,
                 "evidence": [
                     {
-                        "source": "Nature Cancer 2024",
-                        "citation": "Wilding et al. Selective HER2 oncogenic mutant inhibition by BI 1810631 (Zongertinib); PMID:38718468",
+                        "source": "NEJM 2025",
+                        "citation": "Heymach JV et al. Zongertinib in Previously Treated HER2-Mutant NSCLC; PMID:40293180",
+                        "polarity": "SUPPORTING",
+                    },
+                    {
+                        "source": "NEJM 2026",
+                        "citation": "Heymach JV et al. First-Line Zongertinib & Cohort 4 Active Brain Metastases (47% iORR); PMID:41985129",
+                        "polarity": "SUPPORTING",
+                    },
+                    {
+                        "source": "FDA prescribing information",
+                        "citation": "HERNEXEOS (zongertinib), NDA 219042; accelerated approval",
                         "polarity": "SUPPORTING",
                     },
                     {
                         "source": "ClinicalTrials.gov",
-                        "citation": "Beamion LUNG-1 Phase 1b/2 Trial (NCT04886804)",
+                        "citation": "Beamion LUNG-1 registry record (NCT04886804)",
                         "polarity": "SUPPORTING",
                     },
                 ],
                 "unknowns": [
-                    "Long-term intracranial progression-free survival beyond 18 months not yet mature",
-                    "Head-to-head superiority vs trastuzumab deruxtecan in 1L HER2-mutant setting pending Phase 3 trial",
+                    "Confirmatory Phase 3 Beamion LUNG-2 (NCT06151574) OS/PFS and unbound brain PK (Kp,uu) remain pending.",
+                    "PIK3CA co-mutation impact on PFS with zongertinib + fulvestrant in ER+/HER2-mutant breast cancer is unknown (NCT07619066 not yet recruiting).",
                 ],
             },
             # 2. Tucatinib (Tukysa / ONT-380)
@@ -280,6 +299,11 @@ class DiscoverEngine:
                         "citation": "Murthy et al. Tucatinib, Trastuzumab, and Capecitabine for HER2-Positive Metastatic Breast Cancer; PMID:31825569",
                         "polarity": "SUPPORTING",
                     },
+                    {
+                        "source": "JCO 2020",
+                        "citation": "Lin NU et al. Intracranial Efficacy and Survival in HER2CLIMB; PMID:32468955",
+                        "polarity": "SUPPORTING",
+                    },
                 ],
                 "unknowns": [
                     "Efficacy in HER2 exon 20 insertion kinase domain mutations is limited without concomitant amplification",
@@ -293,7 +317,7 @@ class DiscoverEngine:
                 "target": "HER2",
                 "disease": "Non-Small Cell Lung Cancer",
                 "primary_indication": "HER2 exon 20 insertion NSCLC",
-                "stage": "PHASE_II",
+                "stage": "TERMINATED",
                 "modality": "SMALL_MOLECULE_TKI",
                 "owner": "Hanmi Pharmaceutical",
                 "is_mutant_selective": True,
@@ -301,9 +325,9 @@ class DiscoverEngine:
                 "cns_penetration": False,
                 "brain_plasma_ratio": 0.08,
                 "has_clinical_evidence": True,
-                "clinical_orr": "27.8% in ZENITH20",
-                "diarrhea_rate_gr3": 26.0,
-                "competitive_differentiation": "Potent steric binding to exon 20 insertion pocket, but narrow therapeutic window",
+                "clinical_orr": "27.8% in ZENITH20-2 (n=90)",
+                "diarrhea_rate_gr3": 25.6,
+                "competitive_differentiation": "Potent steric binding to exon 20 insertion pocket, but narrow therapeutic window and FDA CRL (Nov 2022)",
                 "is_academic_origin": False,
                 "licensing_status": "POTENTIALLY_AVAILABLE",
                 "commercial_potential_high": False,
@@ -311,12 +335,23 @@ class DiscoverEngine:
                 "evidence": [
                     {
                         "source": "JCO 2022",
-                        "citation": "Le et al. Poziotinib for Patients with HER2 Exon 20 Mutant NSCLC (ZENITH20); PMID:35235434",
+                        "citation": "Le X et al. Poziotinib for Patients with HER2 Exon 20 Mutant NSCLC (ZENITH20-2); PMID:34843401",
+                        "polarity": "SUPPORTING",
+                    },
+                    {
+                        "source": "ClinicalTrials.gov",
+                        "citation": "ZENITH20 Phase 2 Trial (NCT03318939; TERMINATED, N=648)",
+                        "polarity": "SUPPORTING",
+                    },
+                    {
+                        "source": "FDA ODAC 2022",
+                        "citation": "FDA ODAC Meeting (Sept 22, 2022, 9-4 vote against benefit-risk) & Nov 25, 2022 CRL",
                         "polarity": "CONTRADICTING",
                     },
                 ],
                 "unknowns": [
-                    "Potential for regional partnering in Asia or reformulated intermittent dosing schedules remains unconfirmed",
+                    "Viability of lower/split-dosing regimens remains unestablished after Nov 2022 FDA CRL and ZENITH20 termination",
+                    "Prospective human RANO-BM iORR and unbound CNS PK (Kp,uu) remain uncharacterized",
                 ],
             },
             # 4. Neratinib (Nerlynx / HKI-272)
@@ -335,9 +370,9 @@ class DiscoverEngine:
                 "cns_penetration": True,
                 "brain_plasma_ratio": 0.35,
                 "has_clinical_evidence": True,
-                "clinical_orr": "Adjuvant iDFS benefit",
+                "clinical_orr": "Adjuvant iDFS benefit (ExteNET); 32.8% ORR (NALA)",
                 "diarrhea_rate_gr3": 40.0,
-                "competitive_differentiation": "Irreversible pan-HER inhibition requiring loperamide prophylaxis",
+                "competitive_differentiation": "Irreversible pan-HER inhibition requiring loperamide prophylaxis or 2-week dose escalation",
                 "is_academic_origin": False,
                 "licensing_status": "PARTNERED",
                 "commercial_potential_high": False,
@@ -345,12 +380,17 @@ class DiscoverEngine:
                 "evidence": [
                     {
                         "source": "Lancet Oncology 2016",
-                        "citation": "Chan et al. ExteNET trial; PMID:26874378",
+                        "citation": "Chan et al. ExteNET trial; PMID:26874901",
+                        "polarity": "SUPPORTING",
+                    },
+                    {
+                        "source": "JCO 2020",
+                        "citation": "Saura et al. Phase III NALA trial; PMID:32678716",
                         "polarity": "SUPPORTING",
                     },
                 ],
                 "unknowns": [
-                    "Patient compliance in real-world settings impacted by gastrointestinal adverse events",
+                    "Regional ex-US net sales erosion beyond 2028 not itemized in public 10-K filings (US core exclusivity protected to Dec 2030 per Sandoz settlement)",
                 ],
             },
             # 5. OX-HER2-01 (Preclinical Academic Program)

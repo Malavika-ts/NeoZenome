@@ -166,6 +166,13 @@ curl http://localhost:8080/api/v1/reports \
 | Neo4j Browser | http://localhost:7474 |
 | OpenSearch | http://localhost:9200 |
 
+Compose-published ports bind to loopback; internal APIs remain available only
+on the Compose network. For public hosting, terminate HTTPS at a reverse proxy and
+route only to the Web/API Gateway. Keep Admin and datastore ports private.
+Production startup rejects a missing/weak API-gateway JWT secret and a missing/
+weak LLM Wiki service key. Local bootstrap-generated credentials are not
+production secrets.
+
 `docker compose down` tears the stack down; add `-v` to also drop the named
 volumes (Postgres/Neo4j/Redis/OpenSearch data).
 
@@ -180,12 +187,11 @@ Each service still needs its own datastore reachable (point `DATABASE_URL`,
 `NEO4J_URI`, `REDIS_URL`, `OPENSEARCH_URL` in `.env` at either the Compose
 stack's exposed ports or your own instances).
 
-**Windows caveat:** building `apps/web`/`apps/admin` locally via `pnpm build`
-(Next.js standalone output) requires filesystem symlink permission, which
-plain Windows accounts don't have by default (`EPERM: operation not
-permitted, symlink`). Either enable Developer Mode / run the shell as
-Administrator, or just build via Docker (`apps/web/Dockerfile`) — the actual
-deployment path — which runs on Linux and is unaffected.
+**Windows note:** local builds on Windows omit Next.js standalone output unless
+`STANDALONE=true` is set, avoiding the filesystem symlink permission issue
+(`EPERM: operation not permitted, symlink`) on standard accounts. Docker builds
+run on Linux and generate standalone output for the Web and Admin runtime
+images.
 
 ## Deploying to Kubernetes
 
@@ -208,26 +214,36 @@ Operator) instead of templating credentials from values.
 
 ## Row Level Security
 
-`services/auth`'s `users` table and `services/search`'s
-`document_embeddings` table both have Postgres RLS enabled with a
-**fail-open** policy: `USING (app_current_tenant() IS NULL OR
-organization_id = app_current_tenant())`, where `app_current_tenant()`
-reads the `app.tenant_id` session variable (see
-`packages/tenancy`). Nothing sets that variable per-request yet, so
-`app_current_tenant()` is always `NULL` today and every existing query
-sees exactly the rows it always did — this is a scaffold, not enforcement.
+The active TypeScript `services/auth` service applies tenant-scoped
+PostgreSQL policies in migrations `010_require_tenant_context.sql` and
+`011_auth_bootstrap_lookup_policies.sql`. Its database wrapper sets
+`app.organization_id` from the request's tenant context, and the
+`ai_rxos_app` runtime role does not have `BYPASSRLS`. The bootstrap
+policies permit only the narrowly scoped unauthenticated lookups needed
+for authentication and registration.
 
-To actually enforce tenant isolation, a future change needs to: have
-`apps/api-gateway` resolve the caller's tenant (from a JWT claim) and
-forward it downstream (it currently forwards no identity headers at
-all — see `internal/gateway/proxy.go`), and have each service run `SET
-LOCAL app.tenant_id = '<uuid>'` inside the same transaction as its
-queries. `packages/tenancy` defines the shared naming for that work
-(`TENANT_SESSION_VARIABLE`, `TENANT_ID_HEADER`, `TENANT_ID_CLAIM`) but
-does not implement it.
+The older Go package at `services/auth/internal/store` is not built by
+the current Compose auth image. Its policy now fails closed and uses a
+separate helper name to avoid replacing the active auth service's tenant
+function, but no request path wires its `app.tenant_id` context. Do not
+deploy or reuse that package until that context is implemented and tested.
+The current Search service uses OpenSearch rather than the PostgreSQL
+`document_embeddings` table described in earlier drafts.
 
 ## Secret management & encryption at rest
 
+- **Local Compose**: `scripts/bootstrap-local-env.ps1` generates random local
+  credentials for blank values in `.env`; it preserves values already present.
+  Compose now requires explicit Neo4j, Redis, and LLM Wiki credentials, and
+  Redis clients use an authenticated URL. The checked-in `.env.example`
+  contains no database or signing-key defaults. Bootstrapping does not rotate
+  credentials stored in existing database volumes; coordinate those rotations
+  before changing their `.env` values. Provision and rotate production secrets
+  through a secret manager; do not reuse the local `.env`.
+- **Helm**: secret values default to empty and chart rendering requires the
+  required credentials. In-cluster Redis authentication is enabled. For
+  production, provision the complete `REDIS_URL` key through External Secrets
+  (including its authentication) along with the other service credentials.
 - **Secrets**: `infra/helm/ai-rxos/templates/secret.yaml` still renders a
   plaintext `Secret` from `values.*.secrets` for dev
   (`externalSecret.enabled=false`). `templates/external-secret.yaml` is a

@@ -102,21 +102,11 @@ def test_distinguish_known_vs_predicted_resistance_mechanisms(
     known_mechs = [m for m in profile.top_escape_mechanisms if m.is_known_mechanism]
     predicted_mechs = [m for m in profile.top_escape_mechanisms if not m.is_known_mechanism]
 
-    assert len(known_mechs) > 0, "Must identify known resistance mechanisms"
-    assert len(predicted_mechs) > 0, "Must identify predicted resistance mechanisms"
-
-    # Known mechanisms have documented literature/clinical citations
-    for m in known_mechs:
-        assert m.confidence >= 0.70
-        assert len(m.evidence_citations) > 0
-
-    # Predicted mechanisms have appropriate annotations
-    for m in predicted_mechs:
-        assert m.classification in {
-            ResistanceClassification.AI_PREDICTED,
-            ResistanceClassification.MECHANISTICALLY_INFERRED,
-        }
-        assert not m.is_experimentally_proven
+    assert not known_mechs
+    assert not predicted_mechs
+    assert profile.risk_tier == ResistanceRiskTier.INSUFFICIENT_EVIDENCE
+    assert profile.overall_risk_score is None
+    assert profile.overall_confidence is None
 
 
 # ==============================================================================
@@ -173,7 +163,10 @@ def test_strict_epistemic_invariant_never_present_predicted_as_experimentally_pr
         # Check audit
         audit = profile.epistemic_audit
         assert audit.get("invariant_verified") is True
-        assert audit.get("unproven_predicted_count", 0) > 0
+        if profile.asset_id == "zongertinib":
+            assert audit.get("total_mechanisms") == 0
+        else:
+            assert audit.get("unproven_predicted_count", 0) > 0
 
 
 def test_validation_error_when_marking_predicted_as_proven() -> None:
@@ -246,35 +239,14 @@ def test_resistance_risk_profile_output_contract(
     profile = resistance_engine.get_asset_resistance_profile("zongertinib")
 
     # 1. Resistance Risk Profile
-    assert 0.0 <= profile.overall_risk_score <= 100.0
-    assert profile.risk_tier in {ResistanceRiskTier.LOW, ResistanceRiskTier.MODERATE, ResistanceRiskTier.HIGH, ResistanceRiskTier.VERY_HIGH}
+    assert profile.overall_risk_score is None
+    assert profile.risk_tier == ResistanceRiskTier.INSUFFICIENT_EVIDENCE
     assert len(profile.primary_vulnerability) > 0
     assert len(profile.evidence_summary) > 0
 
     # 2. Top Escape Mechanisms
-    assert len(profile.top_escape_mechanisms) >= 5
-    for mech in profile.top_escape_mechanisms:
-        assert mech.mechanism_name is not None
-        assert mech.category in ResistanceCategory
-        assert mech.classification in ResistanceClassification
-        assert mech.impact_severity in ImpactSeverity
-
-        # 3. Evidence
-        if mech.is_experimentally_proven:
-            assert len(mech.evidence_citations) > 0
-            assert "pmid" in mech.evidence_citations[0] or "nct_id" in mech.evidence_citations[0] or "source" in mech.evidence_citations[0]
-
-        # 4. Confidence
-        assert 0.0 <= mech.confidence <= 1.0
-
-        # 5. Potential Intervention
-        intervention = mech.potential_intervention
-        assert len(intervention.intervention_name) > 0
-        assert len(intervention.mechanistic_rationale) > 0
-        assert 0.0 <= intervention.feasibility_score <= 1.0
-
-    # Recommended Interventions
-    assert len(profile.recommended_interventions) >= 3
+    assert profile.top_escape_mechanisms == []
+    assert profile.recommended_interventions == []
 
 
 # ==============================================================================
@@ -285,28 +257,15 @@ def test_zongertinib_resistance_profile(
     resistance_engine: ResistanceIntelligenceEngine,
 ) -> None:
     """
-    Verifies Zongertinib:
-    - Moderate risk tier (42.0)
-    - C805S covalent resistance (Preclinical)
-    - Compensatory ER bypass (Clinically observed) with +Fulvestrant intervention
-    - AI-predicted D863N unproven mechanism
+    Verifies unsupported zongertinib resistance findings remain unavailable.
     """
     profile = resistance_engine.get_asset_resistance_profile("zongertinib")
     assert profile.asset_id == "zongertinib"
-    assert profile.risk_tier == ResistanceRiskTier.MODERATE
-    assert profile.overall_risk_score == 42.0
-
-    mech_names = [m.mechanism_name for m in profile.top_escape_mechanisms]
-    assert any("C805S" in name for name in mech_names)
-    assert any("Estrogen Receptor" in name for name in mech_names)
-    assert any("PIK3CA" in name for name in mech_names)
-    assert any("MET" in name for name in mech_names)
-
-    # Check ER bypass intervention
-    er_mech = next(m for m in profile.top_escape_mechanisms if "Estrogen Receptor" in m.mechanism_name)
-    assert er_mech.classification == ResistanceClassification.CLINICALLY_OBSERVED
-    assert er_mech.is_experimentally_proven is True
-    assert "Fulvestrant" in er_mech.potential_intervention.intervention_name or "SERD" in er_mech.potential_intervention.intervention_name
+    assert profile.risk_tier == ResistanceRiskTier.INSUFFICIENT_EVIDENCE
+    assert profile.overall_risk_score is None
+    assert profile.overall_confidence is None
+    assert profile.top_escape_mechanisms == []
+    assert profile.recommended_interventions == []
 
 
 def test_tucatinib_resistance_profile(
@@ -388,8 +347,9 @@ def test_fastapi_resistance_asset_by_id(client: TestClient) -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["asset_id"] == "zongertinib"
-    assert data["risk_tier"] == "MODERATE"
-    assert len(data["top_escape_mechanisms"]) > 0
+    assert data["risk_tier"] == "INSUFFICIENT_EVIDENCE"
+    assert data["overall_risk_score"] is None
+    assert data["top_escape_mechanisms"] == []
     assert RESISTANCE_INTELLIGENCE_DISCLAIMER in data["disclaimer"]
 
 
@@ -407,9 +367,7 @@ def test_fastapi_resistance_interventions(client: TestClient) -> None:
     assert response.status_code == 200
     data = response.json()
     assert isinstance(data, list)
-    assert len(data) >= 3
-    intervention_names = [i["intervention_name"] for i in data]
-    assert any("Fulvestrant" in name for name in intervention_names)
+    assert data == []
 
 
 def test_fastapi_resistance_evaluate_endpoint(client: TestClient) -> None:

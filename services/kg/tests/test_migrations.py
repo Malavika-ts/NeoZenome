@@ -12,7 +12,13 @@ def _sql() -> str:
 def test_migrations_are_ordered_and_forward_only():
     names = [path.name for path in sorted(MIGRATIONS.glob("[0-9][0-9][0-9]_*.sql"))]
     numbers = [int(name[:3]) for name in names]
-    assert numbers == list(range(1, len(numbers) + 1))
+    # 043_evidence_verification_states.sql and 043_ml_subsystem.sql are both
+    # already recorded in canonical.schema_migrations; allow only that existing pair.
+    assert numbers[0] == 1
+    assert numbers == sorted(numbers)
+    assert set(numbers) == set(range(1, max(numbers) + 1))
+    duplicates = [n for n in set(numbers) if numbers.count(n) > 1]
+    assert duplicates == [43] and numbers.count(43) == 2
     assert all(
         any(marker in path.read_text(encoding="utf-8") for marker in (
             "CREATE TABLE IF NOT EXISTS", "ALTER TABLE", "DROP INDEX IF EXISTS",

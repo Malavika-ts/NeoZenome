@@ -324,18 +324,22 @@ class PubMedConnector(BaseConnector):
                 "date_type": article_date.get("DateType"),
                 "source_precision": " ".join(parts) or None,
             })
-
         identifiers: dict[str, str] = {"pmid": str(pmid)}
+
         pubmed_data = article_set.find("PubmedData")
         if pubmed_data is not None:
-            for item in pubmed_data.findall(".//ArticleId"):
-                id_type = (item.get("IdType") or "").lower()
-                value = text(item)
-                if id_type and value:
-                    identifiers[id_type] = value
+            article_id_list = pubmed_data.find("ArticleIdList")
+
+            if article_id_list is not None:
+                for item in article_id_list.findall("ArticleId"):
+                    id_type = (item.get("IdType") or "").lower()
+                    value = text(item)
+
+                    if id_type and value:
+                        identifiers[id_type] = value
+
         doi = identifiers.get("doi")
         pmcid = identifiers.get("pmc")
-
         journal = article.find("Journal")
         publication_types = [value for value in (text(item) for item in article.findall(".//PublicationType")) if value]
         mesh_terms = [
@@ -841,11 +845,14 @@ class FDARegulatoryConnector(BaseConnector):
         submission_status = str(submission.get("submission_status") or "").strip().upper()
         status_date = str(submission.get("submission_status_date") or "").strip()
         status_to_type = {
-            "AP": "approval",
             "TA": "tentative_approval",
             "CR": "complete_response",
         }
-        event_type = status_to_type.get(submission_status, "regulatory_submission")
+        submission_type = str(submission.get("submission_type") or "").upper()
+        if submission_status == "AP" and submission_type == "ORIG":
+            event_type = "approval"
+        else:
+            event_type = status_to_type.get(submission_status, "regulatory_submission")
         event_id = f"FDA:{application_number}:{submission_number}"
         products = []
         for product in application.get("products") or []:
@@ -885,7 +892,7 @@ class FDARegulatoryConnector(BaseConnector):
             "application_type": application.get("application_type"),
             "sponsor_name": application.get("sponsor_name"),
             "submission_number": submission_number,
-            "submission_type": submission.get("submission_type"),
+            "submission_type": submission_type or None,
             "submission_status": submission_status or None,
             "submission_status_date_source": status_date or None,
             "submission_class_code": submission.get("submission_class_code"),

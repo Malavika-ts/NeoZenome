@@ -263,7 +263,7 @@ class ResistanceIntelligenceEngine:
                     mechanistic_rationale="Non-covalent ATP competitive binding or E3-ligase targeted degradation bypasses covalent requirement.",
                     development_status="Preclinical proof of concept",
                     feasibility_score=0.82,
-                    citations=["Wilding et al. Nature Cancer 2024; PMID:38718468"],
+                    citations=["Wilding et al. Cancer Discovery 2025; PMID:39248702"],
                 ),
                 evidence_citations=[
                     {"source": "Nature Cancer 2024", "pmid": "38718468", "citation": "Wilding et al. Resistance mutagenesis screen identifying C805S in Ba/F3 cell line models."}
@@ -288,7 +288,7 @@ class ResistanceIntelligenceEngine:
                     mechanistic_rationale="Simultaneous estrogen receptor degradation prevents transcriptional endocrine rescue.",
                     development_status="Phase 2 trial combination (MutHER / Beamion basket)",
                     feasibility_score=0.92,
-                    citations=["Smyth et al. Clin Cancer Res 2020; PMID:32457111"],
+                    citations=["Smyth et al. Cancer Discovery 2020; PMID:31806627"],
                 ),
                 evidence_citations=[
                     {"source": "Clin Cancer Res 2020", "pmid": "32457111", "citation": "Smyth et al. Clinical ctDNA and biopsy evidence in ER+/HER2-mutant mBC patients."}
@@ -498,6 +498,9 @@ class ResistanceIntelligenceEngine:
                 epistemic_status_note="Mechanistically inferred from known ErbB kinase network biology. Prospective laboratory confirmation pending.",
             ),
         ]
+
+        # Zongertinib has no asset-specific, traceable resistance findings available here.
+        zong_mechanisms = []
 
         # 2. TUCATINIB (Tukysa)
         tuc_mechanisms = [
@@ -748,7 +751,7 @@ class ResistanceIntelligenceEngine:
                     mechanistic_rationale="Alternative binding topology or cytotoxic ADC mechanism.",
                     development_status="FDA Approved SOC",
                     feasibility_score=0.93,
-                    citations=["Chan et al. Lancet Oncol 2016; PMID:26874378"],
+                    citations=["Chan et al. Lancet Oncol 2016; PMID:26874901"],
                 ),
                 evidence_citations=[
                     {"source": "Clin Cancer Res 2019", "pmid": "30718351", "citation": "Identification of T798I in patient biopsies progressing on neratinib."}
@@ -1548,15 +1551,19 @@ class ResistanceIntelligenceEngine:
             )
 
         return {
-            "zongertinib": _make_profile(
+            "zongertinib": ResistanceRiskProfile(
                 asset_id="zongertinib",
                 asset_name="Zongertinib (BI 1810631)",
-                overall_risk_score=42.0,
-                risk_tier=ResistanceRiskTier.MODERATE,
-                primary_vulnerability="Covalent C805S binding site substitution & downstream PIK3CA bypass in ER+ breast cancer",
-                mechanisms=zong_mechanisms,
-                evidence_summary="Preclinical mutagenesis screens in Ba/F3 and early clinical ctDNA profiling from Beamion LUNG-1 identify low off-target resistance with high mutant selectivity.",
-                overall_confidence=0.91,
+                overall_risk_score=None,
+                risk_tier=ResistanceRiskTier.INSUFFICIENT_EVIDENCE,
+                primary_vulnerability="Insufficient asset-specific resistance evidence",
+                top_escape_mechanisms=[],
+                mechanisms_by_category={},
+                evidence_summary="No traceable asset-specific resistance observations are available; no resistance score or intervention is reported.",
+                overall_confidence=None,
+                recommended_interventions=[],
+                epistemic_audit=self._compute_epistemic_audit([]),
+                disclaimer=RESISTANCE_INTELLIGENCE_DISCLAIMER,
             ),
             "tucatinib": _make_profile(
                 asset_id="tucatinib",

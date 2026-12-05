@@ -334,6 +334,8 @@ class IngestionOrchestrator:
                 from app.services.clinicaltrials_ingestion import ClinicalTrialsIngestionProcessor
 
                 processor = ClinicalTrialsIngestionProcessor()
+                await processor.run(job, self._persist_job_state)
+
             elif job.source == "regulatory":
                 from app.services.regulatory_ingestion import RegulatoryIngestionProcessor
 

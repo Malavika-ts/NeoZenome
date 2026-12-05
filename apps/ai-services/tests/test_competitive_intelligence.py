@@ -63,60 +63,17 @@ def test_zongertinib_competitor_cohorts(engine: CompetitiveIntelligenceEngine) -
     profile = engine.get_competitive_profile("zongertinib")
     assert profile is not None
     cohorts = profile.cohorts
-
-    # 1. Direct competitors
-    direct_ids = {c.competitor_id for c in cohorts.direct_competitors}
-    assert "bay_2927088" in direct_ids
-    assert "poziotinib" in direct_ids
-
-    # 2. Same target
-    target_ids = {c.competitor_id for c in cohorts.same_target}
-    assert "tdxd" in target_ids
-    assert "tucatinib" in target_ids
-    assert "neratinib" in target_ids
-
-    # 3. Same mechanism (covalent kinase inhibitor)
-    mech_ids = {c.competitor_id for c in cohorts.same_mechanism}
-    assert "neratinib" in mech_ids
-    assert "poziotinib" in mech_ids
-
-    # 4. Same biomarker (exon 20 insertions & TKD mutants)
-    bio_ids = {c.competitor_id for c in cohorts.same_biomarker}
-    assert "tdxd" in bio_ids
-    assert "bay_2927088" in bio_ids
-
-    # 5. Same indication (HER2 NSCLC)
-    ind_ids = {c.competitor_id for c in cohorts.same_indication}
-    assert "tdxd" in ind_ids
-    assert "bay_2927088" in ind_ids
-
-    # 6. Same patient population (Pretreated HER2-mutant NSCLC)
-    pop_ids = {c.competitor_id for c in cohorts.same_patient_population}
-    assert "tdxd" in pop_ids
-    assert "bay_2927088" in pop_ids
-
-    # 7. Same modality (Small Molecule TKI)
-    mod_ids = {c.competitor_id for c in cohorts.same_modality}
-    assert "bay_2927088" in mod_ids
-    assert "tucatinib" in mod_ids
-    assert "neratinib" in mod_ids
-
-    # 8. Clinical-stage competitors
-    clin_ids = {c.competitor_id for c in cohorts.clinical_stage_competitors}
-    assert "bay_2927088" in clin_ids
-    assert "tucatinib" in clin_ids
-
-    # 9. Approved standards of care
-    soc_ids = {c.competitor_id for c in cohorts.approved_standards_of_care}
-    assert "tdxd" in soc_ids
-    assert "tucatinib" in soc_ids
-    assert "neratinib" in soc_ids
-
-    # 10. Emerging academic programs
-    acad_ids = {c.competitor_id for c in cohorts.emerging_academic_programs}
-    assert "dfci_protac_her2" in acad_ids
-    assert "mda_exon20_allosteric" in acad_ids
-    assert "ox_her2_01" in acad_ids
+    assert cohorts.direct_competitors == []
+    assert cohorts.same_target == []
+    assert cohorts.same_mechanism == []
+    assert cohorts.same_biomarker == []
+    assert cohorts.same_indication == []
+    assert cohorts.same_patient_population == []
+    assert cohorts.same_modality == []
+    assert cohorts.clinical_stage_competitors == []
+    assert cohorts.approved_standards_of_care == []
+    assert cohorts.emerging_academic_programs == []
+    assert profile.evidence_gaps
 
 
 # ==============================================================================
@@ -127,72 +84,16 @@ def test_zongertinib_vs_tdxd_eleven_dimensions(engine: CompetitiveIntelligenceEn
     profile = engine.get_competitive_profile("zongertinib")
     assert profile is not None
 
-    h2h_tdxd = next((h for h in profile.head_to_head_comparisons if h.competitor_id == "tdxd"), None)
-    assert h2h_tdxd is not None
-    assert h2h_tdxd.is_approved_soc is True
-
-    # 1. Potency
-    assert h2h_tdxd.potency.dimension_name == "Potency"
-    assert "2.4 nM" in h2h_tdxd.potency.focal_value
-
-    # 2. Selectivity
-    assert h2h_tdxd.selectivity.dimension_name == "Selectivity"
-    assert ">59x" in h2h_tdxd.selectivity.focal_value
-
-    # 3. CNS
-    assert h2h_tdxd.cns.dimension_name == "CNS Activity"
-    assert h2h_tdxd.cns.polarity == ComparisonAdvantagePolarity.FAVORABLE
-    assert h2h_tdxd.cns.advantage_delta_score > 0
-    assert "41.2%" in h2h_tdxd.cns.focal_value
-
-    # 4. Clinical Stage
-    assert h2h_tdxd.clinical_stage.dimension_name == "Clinical Stage"
-    assert h2h_tdxd.clinical_stage.polarity == ComparisonAdvantagePolarity.UNFAVORABLE
-    assert h2h_tdxd.clinical_stage.advantage_delta_score < 0
-
-    # 5. Efficacy
-    assert h2h_tdxd.efficacy.dimension_name == "Efficacy"
-    assert h2h_tdxd.efficacy.polarity == ComparisonAdvantagePolarity.FAVORABLE
-    assert "73.8%" in h2h_tdxd.efficacy.focal_value
-
-    # 6. Safety
-    assert h2h_tdxd.safety.dimension_name == "Safety"
-    assert h2h_tdxd.safety.polarity == ComparisonAdvantagePolarity.FAVORABLE
-    assert h2h_tdxd.safety.advantage_delta_score > 5.0
-    assert "ILD" in h2h_tdxd.safety.competitor_value
-
-    # 7. Biomarker
-    assert h2h_tdxd.biomarker.dimension_name == "Biomarker"
-
-    # 8. Resistance
-    assert h2h_tdxd.resistance.dimension_name == "Resistance"
-    assert h2h_tdxd.resistance.polarity == ComparisonAdvantagePolarity.FAVORABLE
-
-    # 9. Combination
-    assert h2h_tdxd.combination.dimension_name == "Combination"
-    assert "fulvestrant" in h2h_tdxd.combination.focal_value
-
-    # 10. Ownership
-    assert h2h_tdxd.ownership.dimension_name == "Ownership"
-    assert "Boehringer" in h2h_tdxd.ownership.focal_value
-
-    # 11. Commercial Opportunity
-    assert h2h_tdxd.commercial_opportunity.dimension_name == "Commercial Opportunity"
-
-    # Key differentiators list
-    assert len(h2h_tdxd.key_differentiators) >= 3
+    assert profile.head_to_head_comparisons == []
+    assert profile.evidence_gaps
 
 
 def test_zongertinib_vs_bay_2927088_comparison(engine: CompetitiveIntelligenceEngine) -> None:
     profile = engine.get_competitive_profile("zongertinib")
     assert profile is not None
 
-    h2h_bay = next((h for h in profile.head_to_head_comparisons if h.competitor_id == "bay_2927088"), None)
-    assert h2h_bay is not None
-    assert h2h_bay.overall_advantage == ComparisonAdvantagePolarity.FAVORABLE
-    # Safety advantage: wt-EGFR sparing
-    assert h2h_bay.safety.polarity == ComparisonAdvantagePolarity.FAVORABLE
-    assert h2h_bay.selectivity.polarity == ComparisonAdvantagePolarity.FAVORABLE
+    assert profile.head_to_head_comparisons == []
+    assert profile.evidence_gaps
 
 
 # ==============================================================================
@@ -203,32 +104,11 @@ def test_zongertinib_four_core_deliverables(engine: CompetitiveIntelligenceEngin
     profile = engine.get_competitive_profile("zongertinib")
     assert profile is not None
 
-    # Deliverable 1: Competitive Density
-    density = profile.competitive_density
-    assert 0.0 <= density.density_score <= 100.0
-    assert density.density_tier in (CompetitiveDensityTier.HIGH, CompetitiveDensityTier.MODERATE)
-    assert density.direct_competitors_count == 2
-    assert density.approved_soc_count >= 2
-
-    # Deliverable 2: Differentiation Score
-    diff = profile.differentiation
-    assert diff.differentiation_score >= 80.0
-    assert diff.differentiation_tier == DifferentiationTier.HIGHLY_DIFFERENTIATED
-    assert len(diff.key_usps) >= 3
-
-    # Deliverable 3: Competitive Risk
-    risk = profile.competitive_risk
-    assert 0.0 <= risk.risk_score <= 50.0
-    assert risk.risk_tier == CompetitiveRiskTier.LOW
-    assert len(risk.primary_threats) >= 1
-
-    # Deliverable 4: White-Space Opportunities
-    spaces = profile.white_space_opportunities
-    assert len(spaces) >= 3
-    niche_names = {s.niche_name for s in spaces}
-    assert any("Brain Metastases" in n for n in niche_names)
-    assert any("Post-ADC" in n or "Refractory" in n for n in niche_names)
-    assert any("Breast Cancer" in n for n in niche_names)
+    assert profile.competitive_density is None
+    assert profile.differentiation is None
+    assert profile.competitive_risk is None
+    assert profile.white_space_opportunities == []
+    assert profile.evidence_gaps
 
 
 # ==============================================================================
@@ -327,7 +207,11 @@ def test_api_get_asset_profile(client: TestClient) -> None:
     assert "differentiation" in data
     assert "competitive_risk" in data
     assert "white_space_opportunities" in data
-    assert len(data["white_space_opportunities"]) >= 3
+    assert data["competitive_density"] is None
+    assert data["differentiation"] is None
+    assert data["competitive_risk"] is None
+    assert data["white_space_opportunities"] == []
+    assert data["evidence_gaps"]
 
 
 def test_api_get_asset_cohorts(client: TestClient) -> None:
@@ -339,20 +223,12 @@ def test_api_get_asset_cohorts(client: TestClient) -> None:
     assert "clinical_stage_competitors" in data
     assert "approved_standards_of_care" in data
     assert "emerging_academic_programs" in data
+    assert data["direct_competitors"] == []
 
 
 def test_api_get_head_to_head_comparison(client: TestClient) -> None:
     resp = client.get("/api/v1/competitive/asset/zongertinib/head-to-head/tdxd")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["competitor_id"] == "tdxd"
-    assert "potency" in data
-    assert "selectivity" in data
-    assert "cns" in data
-    assert "safety" in data
-    assert "efficacy" in data
-    assert "ownership" in data
-    assert "commercial_opportunity" in data
+    assert resp.status_code == 404
 
 
 def test_api_get_white_space_opportunities(client: TestClient) -> None:
@@ -360,7 +236,7 @@ def test_api_get_white_space_opportunities(client: TestClient) -> None:
     assert resp.status_code == 200
     data = resp.json()
     assert isinstance(data, list)
-    assert len(data) >= 3
+    assert data == []
 
 
 def test_api_evaluate_custom_asset(client: TestClient) -> None:

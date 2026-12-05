@@ -45,7 +45,14 @@ def client() -> TestClient:
 
 @pytest.fixture
 def evidence_service() -> EvidenceService:
-    return EvidenceService()
+    return EvidenceService(include_demo_fixtures=True)
+
+
+def test_unverified_demo_evidence_is_not_ranked() -> None:
+    service = EvidenceService(include_demo_fixtures=True)
+    asset_id = UUID("33333333-3333-3333-3333-333333333333")
+
+    assert service.rank_asset_evidence(asset_id).ranked_evidence == []
 
 
 def test_ranking_nine_dimensions_evaluated() -> None:
@@ -287,25 +294,12 @@ def test_eligible_registry_confidence_is_calibrated_only_with_basis() -> None:
     assert ineligible.calibration_basis is None
 
 
-def test_service_rank_asset_evidence(evidence_service: EvidenceService) -> None:
-    """
-    Tests ranking all registered evidence for Zongertinib.
-    """
+def test_service_rank_excludes_unverified_demo_evidence(evidence_service: EvidenceService) -> None:
     zong_id = UUID("33333333-3333-3333-3333-333333333333")
     res = evidence_service.rank_asset_evidence(asset_id=zong_id)
 
-    assert res.total_candidates >= 5
-    assert len(res.ranked_evidence) >= 5
-
-    # Verifies ranking is strictly 1-based and ordered descending
-    scores = [r.composite_rank_score for r in res.ranked_evidence]
-    assert scores == sorted(scores, reverse=True)
-    assert [r.ranking for r in res.ranked_evidence] == list(range(1, len(scores) + 1))
-
-    # Top item must have rationale
-    top = res.ranked_evidence[0]
-    assert len(top.ranking_rationale) > 20
-    assert top.ranking_tier in (EvidenceRankingTier.TIER_1_PINNACLE, EvidenceRankingTier.TIER_2_HIGH)
+    assert res.total_candidates == 0
+    assert res.ranked_evidence == []
 
 
 def test_api_ranked_asset_evidence(client: TestClient) -> None:
@@ -314,19 +308,8 @@ def test_api_ranked_asset_evidence(client: TestClient) -> None:
     assert resp.status_code == 200
     data = resp.json()
 
-    assert data["total_candidates"] >= 5
-    assert len(data["ranked_evidence"]) >= 5
-    top = data["ranked_evidence"][0]
-    assert "ranking_rationale" in top
-    assert "dimension_scores" in top
-    assert "source_quality" in top["dimension_scores"]
-    assert "directness" in top["dimension_scores"]
-    assert "recency" in top["dimension_scores"]
-    assert "human_relevance" in top["dimension_scores"]
-    assert "study_design" in top["dimension_scores"]
-    assert "sample_size" in top["dimension_scores"]
-    assert "peer_review" in top["dimension_scores"]
-    assert "confidence" in top["dimension_scores"]
+    assert data["total_candidates"] == 0
+    assert data["ranked_evidence"] == []
 
 
 def test_api_rank_custom_evidence_list(client: TestClient) -> None:

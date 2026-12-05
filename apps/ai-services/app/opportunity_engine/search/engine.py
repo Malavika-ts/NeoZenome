@@ -154,7 +154,23 @@ class SearchEngine:
             doc_text = f"{asset.name} {asset.target} {asset.primary_indication} {asset.modality} {asset.owner} " \
                        f"{asset.stage} {asset.key_attributes.get('Activity in HER2 mutants', '')}"
 
-            sem_sim = self._compute_semantic_similarity(raw_query, doc_text)
+
+            # Remove structured target terms before calculating free-text relevance.
+            # A target already receives its own structured-match score.
+            structured_target_tokens = {
+                token.lower()
+                for constraint in parsed.structured_constraints
+                if constraint.field == "target"
+                for token in re.findall(r"\w+", str(constraint.value))
+            }
+
+            semantic_query = " ".join(
+                token
+                for token in re.findall(r"\w+", raw_query)
+                if token.lower() not in structured_target_tokens
+            )
+
+            sem_sim = self._compute_semantic_similarity(semantic_query, doc_text)
 
             # Evaluate structured constraints
             for c in parsed.structured_constraints:
@@ -187,10 +203,28 @@ class SearchEngine:
                     else:
                         structured_pass = False
                 elif c.field == "cns_active":
-                    is_cns = asset.biology_profile.cns_potential > 60.0 or "brain" in str(asset.key_attributes)
+                    is_cns = asset.patient_match.cns_metastases_benefit is True
                     if is_cns == bool(val):
                         score += 15.0
                         reasons.append(f"CNS activity criteria satisfied (Score {asset.biology_profile.cns_potential})")
+                    else:
+                        structured_pass = False
+                elif c.field == "clinical_evidence":
+                    all_asset_evidence = [
+                        *asset.supporting_evidence,
+                        *asset.contradicting_evidence,
+                    ]
+                    has_clinical_trial_source = any(
+                        evidence.source_type == "clinical_trial"
+                        for evidence in all_asset_evidence
+                    )
+                    if has_clinical_trial_source == bool(val):
+                        score += 15.0
+                        reasons.append(
+                            "Clinical-trial source record is available"
+                            if has_clinical_trial_source
+                            else "No clinical-trial source record is catalogued"
+                        )
                     else:
                         structured_pass = False
                 elif c.field == "company" or c.field == "owner":
@@ -200,21 +234,29 @@ class SearchEngine:
                     else:
                         structured_pass = False
 
-            if not structured_pass and parsed.search_mode == SearchMode.STRUCTURED:
+            if not structured_pass:
                 continue
 
             # Add semantic component
             score = min(100.0, score + (sem_sim * 25.0))
 
             if score >= 50.0:
+                combined_evidence = []
+                seen_evidence_ids = set()
+                for ev in [*asset.supporting_evidence, *asset.contradicting_evidence]:
+                    if ev.id in seen_evidence_ids:
+                        continue
+                    seen_evidence_ids.add(ev.id)
+                    combined_evidence.append(ev)
+
                 ev_items = [
                     SearchEvidenceProvenance(
                         evidence_id=ev.id,
                         evidence_type=ev.source_type,
-                        source_citation=ev.citation,
+                        source_citation=f"[{ev.polarity.value}] {ev.citation or ev.source_ref}",
                         source_url=ev.url,
                     )
-                    for ev in asset.supporting_evidence[:2]
+                    for ev in combined_evidence
                 ]
 
                 results.append(

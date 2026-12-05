@@ -35,6 +35,7 @@ class OrganSystem(str, Enum):
     HEMATOLOGIC = "HEMATOLOGIC"
     RENAL = "RENAL"
     NEUROLOGIC = "NEUROLOGIC"
+    OTHER = "OTHER"
 
 
 class ToxicitySeverityGrade(str, Enum):
@@ -78,11 +79,11 @@ class DoseLimitingToxicityEvaluation(BaseModel):
     """
     model_config = ConfigDict(from_attributes=True)
 
-    dlt_observed: bool
+    dlt_observed: Optional[bool] = None
     dlt_terms: List[str] = Field(default_factory=list)
     maximum_tolerated_dose: Optional[str] = None
     recommended_phase_2_dose: Optional[str] = None
-    project_optimus_compliant: bool
+    project_optimus_compliant: Optional[bool] = None
     dlt_rate_at_rp2d_pct: Optional[float] = None
     summary: str
 
@@ -93,10 +94,10 @@ class DiscontinuationEvaluation(BaseModel):
     """
     model_config = ConfigDict(from_attributes=True)
 
-    all_cause_discontinuation_pct: float = Field(ge=0.0, le=100.0)
-    ae_related_discontinuation_pct: float = Field(ge=0.0, le=100.0)
-    dose_reduction_pct: float = Field(ge=0.0, le=100.0)
-    dose_interruption_pct: float = Field(ge=0.0, le=100.0)
+    all_cause_discontinuation_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    ae_related_discontinuation_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    dose_reduction_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    dose_interruption_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     primary_driver_terms: List[str] = Field(default_factory=list)
     tolerability_impact_summary: str
 
@@ -122,7 +123,7 @@ class TargetRelatedToxicityEvaluation(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     target_mechanism: str
-    is_on_target_liability: bool
+    is_on_target_liability: Optional[bool] = None
     selectivity_ratio_vs_offtarget: Optional[float] = Field(default=None, description="e.g. 59x selectivity over wild-type EGFR")
     selectivity_protective_effect: str
     on_target_mitigation: str
@@ -134,7 +135,7 @@ class OffTargetToxicityEvaluation(BaseModel):
     """
     model_config = ConfigDict(from_attributes=True)
 
-    promiscuity_index: float = Field(ge=0.0, le=1.0, description="0.0 = clean kinase selectivity, 1.0 = pan-promiscuous")
+    promiscuity_index: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="0.0 = clean kinase selectivity, 1.0 = pan-promiscuous")
     off_target_kinases_inhibited: List[str] = Field(default_factory=list)
     hERG_inhibition_ic50_um: Optional[float] = None
     cyp_inhibition_profile: str
@@ -150,7 +151,7 @@ class AnimalToxicityEvaluation(BaseModel):
     species_evaluated: List[str] = Field(default_factory=list)
     noael_dose: Optional[str] = None
     target_organs_in_animals: List[str] = Field(default_factory=list)
-    glp_toxicology_completed: bool
+    glp_toxicology_completed: Optional[bool] = None
     animal_to_human_translation_note: str
 
 
@@ -160,7 +161,7 @@ class TherapeuticWindowEvaluation(BaseModel):
     """
     model_config = ConfigDict(from_attributes=True)
 
-    therapeutic_window_ratio: float = Field(description="Ratio of toxic exposure to efficacious exposure")
+    therapeutic_window_ratio: Optional[float] = Field(default=None, description="Ratio of toxic exposure to efficacious exposure")
     window_width: str = Field(description="Wide (>10-fold), Moderate (3-5 fold), Narrow (<2-fold), or Subtherapeutic")
     safety_margin_description: str
 
@@ -172,7 +173,7 @@ class DoseExposureRelationshipEvaluation(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     exposure_safety_correlation: str = Field(description="e.g. Steep Cmax-driven diarrhea, Flat AUC-tolerability profile, Linear QTc prolongation")
-    concentration_dependent_dlt: bool
+    concentration_dependent_dlt: Optional[bool] = None
     pk_variability_impact: str
 
 
@@ -209,22 +210,22 @@ class SafetyIntelligenceProfile(BaseModel):
     asset_id: str
     asset_name: str
     safety_rating: SafetyRating
-    safety_score: float = Field(ge=0.0, le=100.0)
-    therapeutic_index_score: float = Field(ge=0.0, le=100.0)
-    safety_confidence: float = Field(ge=0.0, le=1.0)
+    safety_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    therapeutic_index_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    safety_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     major_risk_signals: List[MajorRiskSignal] = Field(default_factory=list)
 
     # 10 Core Captured Dimensions
     common_adverse_events: List[AdverseEventRecord] = Field(default_factory=list)
     grade_3_plus_adverse_events: List[AdverseEventRecord] = Field(default_factory=list)
-    dose_limiting_toxicity: DoseLimitingToxicityEvaluation
-    discontinuation: DiscontinuationEvaluation
+    dose_limiting_toxicity: Optional[DoseLimitingToxicityEvaluation] = None
+    discontinuation: Optional[DiscontinuationEvaluation] = None
     organ_toxicities: List[OrganToxicityProfile] = Field(default_factory=list)
-    target_related_toxicity: TargetRelatedToxicityEvaluation
-    off_target_toxicity: OffTargetToxicityEvaluation
-    animal_toxicity: AnimalToxicityEvaluation
-    therapeutic_window: TherapeuticWindowEvaluation
-    dose_exposure_relationship: DoseExposureRelationshipEvaluation
+    target_related_toxicity: Optional[TargetRelatedToxicityEvaluation] = None
+    off_target_toxicity: Optional[OffTargetToxicityEvaluation] = None
+    animal_toxicity: Optional[AnimalToxicityEvaluation] = None
+    therapeutic_window: Optional[TherapeuticWindowEvaluation] = None
+    dose_exposure_relationship: Optional[DoseExposureRelationshipEvaluation] = None
 
     # Epistemic Missing Evidence Governance
     has_missing_evidence: bool = Field(default=False)
@@ -236,30 +237,30 @@ class SafetyIntelligenceProfile(BaseModel):
     @model_validator(mode="after")
     def enforce_missing_evidence_invariant(self) -> SafetyIntelligenceProfile:
         """
-        Enforce Strict Invariant:
-        Do not convert missing safety evidence into a positive score.
-        If an asset has missing safety evidence:
-        - It MUST be rated INSUFFICIENT EVIDENCE
-        - It CANNOT receive a safety_score > 50.0
-        - It CANNOT receive a safety_rating of GOOD
+        Missing evidence must remain visible.
+        It must not erase a risk classification supported by observed evidence.
         """
         if self.has_missing_evidence:
+            if not self.missing_evidence_details:
+                raise ValueError(
+                    "Epistemic Invariant Violation: Missing evidence must "
+                    "include explanatory details."
+                )
+
             if self.safety_rating == SafetyRating.GOOD:
                 raise ValueError(
-                    "Epistemic Invariant Violation: Missing safety evidence cannot be converted into a GOOD safety rating. "
-                    "Assets with missing evidence must be classified as INSUFFICIENT EVIDENCE."
+                    "Epistemic Invariant Violation: An asset with missing "
+                    "safety evidence cannot receive a GOOD safety rating."
                 )
-            if self.safety_score > 50.0:
+
+            if self.safety_score is not None and self.safety_score > 50.0:
                 raise ValueError(
-                    f"Epistemic Invariant Violation: Safety score ({self.safety_score}) exceeds maximum allowed (50.0) "
-                    "for an asset with missing safety evidence. Do not convert missing evidence into a positive score."
+                    "Epistemic Invariant Violation: Safety score cannot "
+                    "exceed 50.0 when important safety evidence is missing."
                 )
-            if self.safety_rating != SafetyRating.INSUFFICIENT_EVIDENCE:
-                raise ValueError(
-                    f"Epistemic Invariant Violation: Asset has missing safety evidence ({self.missing_evidence_details}) "
-                    f"but was given rating '{self.safety_rating.value}'. Rating must be INSUFFICIENT EVIDENCE."
-                )
+
         return self
+
 
 
 # ==============================================================================

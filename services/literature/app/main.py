@@ -72,12 +72,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-cors_origins = getattr(settings, "cors_origins", ["*"])
+cors_origins = getattr(settings, "cors_origins", ["http://localhost:3000"])
+allow_wildcard_origin = "*" in cors_origins
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
-    allow_credentials=True,
+    allow_credentials=not allow_wildcard_origin,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )

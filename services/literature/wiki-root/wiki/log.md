@@ -228,3 +228,9 @@
 - [2026-10-09T18:14:56.538986+00:00] Updated 13 concept pages from pubmed:PMID:42701802
 - [2026-10-09T18:14:56.849261+00:00] Updated 16 concept pages from pubmed:PMID:42637135
 - [2026-10-09T18:15:51.058948+00:00] Updated 1 concept pages from pubmed:PMID123
+- [2026-11-29T10:13:45.355741+00:00] Updated 31 concept pages from pubmed:PMID:43095764
+- [2026-11-29T10:13:45.702625+00:00] Updated 27 concept pages from pubmed:PMID:42710145
+- [2026-11-29T10:13:46.064781+00:00] Updated 17 concept pages from pubmed:PMID:43062581
+- [2026-11-29T10:13:46.177690+00:00] Updated 28 concept pages from pubmed:PMID:42608991
+- [2026-11-29T10:13:46.519327+00:00] Updated 30 concept pages from pubmed:PMID:42925825
+- [2026-11-29T10:14:37.405922+00:00] Updated 1 concept pages from pubmed:PMID123

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -18,6 +19,10 @@ import (
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	cfg := config.Load()
+	if err := cfg.Validate(); err != nil {
+		slog.Error("invalid search configuration", "err", err)
+		os.Exit(1)
+	}
 	ctx := context.Background()
 
 	osClient, err := search.NewClientWithScalingAndCACert(
@@ -33,8 +38,17 @@ func main() {
 		slog.Error("opensearch client init failed", "err", err)
 		os.Exit(1)
 	}
-	if err := osClient.EnsureIndex(ctx); err != nil {
-		slog.Warn("opensearch index setup failed, continuing", "err", err)
+	for attempt := 1; attempt <= 6; attempt++ {
+		if err := osClient.EnsureIndex(ctx); err != nil {
+			if attempt < 6 {
+				slog.Warn("opensearch index setup attempt failed, retrying", "attempt", attempt, "err", err)
+				time.Sleep(time.Duration(attempt*2) * time.Second)
+				continue
+			}
+			slog.Warn("opensearch index setup failed, continuing", "err", err)
+		} else {
+			break
+		}
 	}
 
 	vectors, err := search.NewRetrievalProvider(ctx, search.ProviderConfig{

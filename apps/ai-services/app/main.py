@@ -132,6 +132,47 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "ai-services", "environment": settings.environment}
 
 
+def _check_redis_ready() -> None:
+    from redis import Redis
+
+    client = Redis.from_url(
+        settings.redis_url,
+        socket_connect_timeout=2.0,
+        socket_timeout=2.0,
+    )
+    try:
+        client.ping()
+    finally:
+        client.close()
+
+
+@app.get("/readyz")
+async def readiness() -> dict[str, Any]:
+    checks: dict[str, str] = {}
+    try:
+        _check_redis_ready()
+        checks["redis"] = "ok"
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="service not ready: redis unavailable") from exc
+
+    if watch_opportunity_store.pool is not None:
+        try:
+            async with watch_opportunity_store.pool.acquire() as conn:
+                await conn.fetchval("SELECT 1")
+            checks["postgres"] = "ok"
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="service not ready: postgres unavailable") from exc
+    else:
+        checks["postgres"] = "skipped_uninitialized"
+
+    return {
+        "status": "ready",
+        "service": "ai-services",
+        "environment": settings.environment,
+        "checks": checks,
+    }
+
+
 @app.post("/api/v1/agents/run", response_model=AgentTask, status_code=202)
 def run_agent(req: AgentRunRequest) -> AgentTask:
     task_id = str(uuid.uuid4())

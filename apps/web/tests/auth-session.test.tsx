@@ -139,6 +139,6 @@ describe("authenticated web session", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(navigationMocks.replace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 });

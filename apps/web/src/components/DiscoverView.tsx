@@ -1,7 +1,13 @@
 "use client";
-
-import React, { FormEvent, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AssetIntelligencePanel } from "./AssetIntelligencePanel";
 
 interface DiscoverFilter {
   field: string;  operator: string;
@@ -30,6 +36,7 @@ interface DiscoverCandidate {
     source_url: string | null;
   }>;
   evidence_status: string;
+  attributes?: Record<string, string>;
   unknowns: string[];
 }
 
@@ -137,6 +144,11 @@ function isDiscoverResult(payload: unknown): payload is DiscoverResult {
       !isStringArray(candidate.reasons) ||
       !Array.isArray(candidate.evidence) ||
       typeof candidate.evidence_status !== "string" ||
+      (candidate.attributes !== undefined &&
+        (!isRecord(candidate.attributes) ||
+          !Object.values(candidate.attributes).every(
+            (value) => typeof value === "string",
+          ))) ||
       !isStringArray(candidate.unknowns)
     ) {
       return false;
@@ -200,6 +212,8 @@ export interface DiscoverViewProps {
 
 export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const submittedQuery = searchParams.get("query")?.trim() ?? "";
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<DiscoverResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -223,6 +237,44 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
     type: "success" | "error";
     message: string;
   } | null>(null);
+
+  const runSearch = useCallback(async (cleanQuery: string) => {
+    setQuery(cleanQuery);
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    setSelectedForCompare([]);
+    setCompareResult(null);
+    try {
+      const response = await fetch("/api/discover", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: cleanQuery }),
+      });
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        throw new Error(
+          describeError(payload, `Discovery failed (${response.status}).`),
+        );
+      }
+      setResult(parseDiscoverResult(payload));
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Discovery failed. Please retry.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (submittedQuery) {
+      void runSearch(submittedQuery);
+    }
+  }, [runSearch, submittedQuery]);
 
   useEffect(() => {
     const shouldFetch =
@@ -404,34 +456,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
       return;
     }
 
-    setLoading(true);
-    setError(null);
-    setResult(null);
-    setSelectedForCompare([]);
-    setCompareResult(null);
-    try {
-      const response = await fetch("/api/discover", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: cleanQuery }),
-      });
-      const payload: unknown = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          describeError(payload, `Discovery failed (${response.status}).`),
-        );
-      }
-      setResult(parseDiscoverResult(payload));
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Discovery failed. Please retry.",
-      );
-    } finally {
-      setLoading(false);
-    }
+    await runSearch(cleanQuery);
   }
 
   function toggleCompare(assetId: string) {
@@ -503,9 +528,6 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
     <div className="flex-1 overflow-y-auto bg-[#f8fafc] px-4 py-5 text-slate-800 sm:px-6">
       <div className="mx-auto max-w-7xl">
         <header className="border-b border-slate-200 pb-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
-            Prompt 58 Â· Opportunity Discovery
-          </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
             Discover opportunities
           </h1>
@@ -541,7 +563,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
               disabled={loading || !query.trim()}
               className="min-h-11 rounded-md bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? "Searchingâ€¦" : "Search"}
+              {loading ? "Searching…" : "Search"}
             </button>
           </div>
         </form>
@@ -605,7 +627,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
                   {result.parsed_intent.target_type}
                   {result.evaluation_cutoff
-                    ? ` Â· As of ${result.evaluation_cutoff}`
+                    ? ` · As of ${result.evaluation_cutoff}`
                     : ""}
                 </span>
               </div>
@@ -649,7 +671,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                 )}
               </div>
               <p className="mt-3 text-xs text-slate-500">
-                Ranking: {result.ranking_status.replaceAll("_", " ")} Â· ML
+                Ranking: {result.ranking_status.replaceAll("_", " ")} · ML
                 ranking: {result.ml_ranking_status}
               </p>
               {result.unknowns.map((unknown, index) => (
@@ -731,7 +753,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <h3 className="font-semibold text-slate-900">
-                        API comparison Â· cutoff{" "}
+                        API comparison · cutoff{" "}
                         {compareResult.evaluation_cutoff}
                       </h3>
                       <p className="text-xs text-slate-600">
@@ -824,65 +846,44 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                             Evidence {candidate.evidence_status}
                           </span>
                         </div>
-                        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                           <Score
-                            label="Search score"
+                            label="Search match"
                             value={
                               candidate.scores.derived_search_score === null
-                                ? "UNKNOWN"
+                                ? "Not scored"
                                 : `${candidate.scores.derived_search_score.toFixed(1)} / 100`
                             }
-                            detail="Deterministic heuristic; not a decision score."
+                            detail="Search relevance only; not a clinical prediction."
                           />
                           <Score
-                            label="ML opportunity score"
-                            value={
-                              candidate.scores.ml_ranking_score === null
-                                ? "UNAVAILABLE"
-                                : candidate.scores.ml_ranking_score.toFixed(2)
-                            }
-                            detail={
-                              candidate.scores.ml_unavailable_reason ??
-                              candidate.scores.ml_ranking_status
-                            }
-                          />
-                          <Score
-                            label="Confidence"
+                            label="Candidate confidence"
                             value={
                               candidate.confidence === null
                                 ? "UNKNOWN"
                                 : `${Math.round(candidate.confidence * 100)}%`
                             }
-                            detail={candidate.confidence_status.replaceAll(
-                              "_",
-                              " ",
-                            )}
+                            detail={
+                              candidate.confidence_status === "UNKNOWN_UNCALIBRATED"
+                                ? "No calibrated confidence model."
+                                : candidate.confidence_status
+                            }
                           />
-                          <Score
-                            label="Clinical score"
-                            value="UNKNOWN"
-                            detail="Not returned by the Discover API."
-                          />
-                          <Score
-                            label="CNS"
-                            value="UNKNOWN"
-                            detail="Not returned by the Discover API."
-                          />
-                          <Score
-                            label="Patient fit"
-                            value="UNKNOWN"
-                            detail="Not returned by the Discover API."
-                          />
-                          <Score
-                            label="Licensing"
-                            value="UNKNOWN"
-                            detail="Not returned by the Discover API; no availability claim."
-                          />
-                          <Score
-                            label="Commercial"
-                            value="UNKNOWN"
-                            detail="Not returned by the Discover API."
-                          />
+                          {candidate.attributes?.target && (
+                            <Score label="Target" value={candidate.attributes.target} detail="Asset catalog" />
+                          )}
+                          {candidate.attributes?.primary_indication && (
+                            <Score label="Primary indication" value={candidate.attributes.primary_indication} detail="Asset catalog" />
+                          )}
+                          {candidate.attributes?.stage && (
+                            <Score label="Development stage" value={candidate.attributes.stage} detail="Asset catalog" />
+                          )}
+                          {candidate.attributes?.owner && (
+                            <Score label="Company / owner" value={candidate.attributes.owner} detail="Asset catalog" />
+                          )}
+                          {candidate.attributes?.action && (
+                            <Score label="Suggested action" value={candidate.attributes.action} detail="Catalog recommendation; review evidence." />
+                          )}
                         </div>
                         {candidate.reasons.length > 0 && (
                           <div className="mt-3">
@@ -898,7 +899,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                         )}
                         <div className="mt-3">
                           <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                            Supporting evidence
+                            Supporting &amp; contradicting evidence
                           </h4>
                           {candidate.evidence.length ? (
                             <ul className="mt-1 space-y-1 text-sm">
@@ -931,6 +932,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                             </p>
                           )}
                         </div>
+                        <AssetIntelligencePanel assetId={candidate.asset_id} />
                         {candidate.unknowns.map((unknown, index) => (
                           <p
                             key={index}
@@ -977,7 +979,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                           } disabled:cursor-not-allowed disabled:opacity-60`}
                         >
                           {watchLoading[candidate.asset_id]
-                            ? "Updatingâ€¦"
+                            ? "Updating…"
                             : watchedAssets.has(candidate.asset_id)
                               ? "Remove watch"
                               : "Watch"}
@@ -996,7 +998,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                           } disabled:cursor-not-allowed disabled:opacity-60`}
                         >
                           {opportunityLoading[candidate.asset_id]
-                            ? "Creatingâ€¦"
+                            ? "Creating…"
                             : createdOpportunities.has(candidate.asset_id)
                               ? "Opportunity created"
                               : "Create opportunity"}
@@ -1031,4 +1033,3 @@ function Score({
     </div>
   );
 }
- 

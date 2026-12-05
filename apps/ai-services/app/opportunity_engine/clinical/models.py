@@ -130,7 +130,9 @@ class TrialDesignEvaluation(BaseModel):
 
     trial_id: str
     design_type: TrialDesignType
-    enrollment_count: int
+    trial_phase: Optional[ClinicalStage] = None
+    enrollment_count: Optional[int] = None
+    estimated_enrollment_count: Optional[int] = None
     sample_size_adequate: bool
     comparator_arm: Optional[str] = None
     blinding_method: str = "Open-Label"
@@ -149,7 +151,7 @@ class ClinicalScoreLineage(BaseModel):
     formula: str
     inputs: Dict[str, Any]
     observed_outcome_ids: List[UUID] = Field(default_factory=list)
-    calculated_value: float
+    calculated_value: Optional[float] = None
     evidence_gaps: List[str] = Field(default_factory=list)
 
 
@@ -178,10 +180,10 @@ class ClinicalDevelopmentProfile(BaseModel):
     stage: ClinicalStage
 
     # 4 Canonical Produced Scores
-    clinical_success_probability: float = Field(ge=0.0, le=1.0, description="Bayesian probability of achieving regulatory approval")
-    clinical_readiness_score: float = Field(ge=0.0, le=100.0, description="Maturity and operational completeness of clinical program")
-    development_risk_score: float = Field(ge=0.0, le=100.0, description="Composite development liability score (higher = greater risk)")
-    evidence_confidence: float = Field(ge=0.0, le=1.0, description="Statistical & methodological certainty score")
+    clinical_success_probability: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Bayesian probability of achieving regulatory approval")
+    clinical_readiness_score: Optional[float] = Field(default=None, ge=0.0, le=100.0, description="Maturity and operational completeness of clinical program")
+    development_risk_score: Optional[float] = Field(default=None, ge=0.0, le=100.0, description="Composite development liability score (higher = greater risk)")
+    evidence_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Statistical & methodological certainty score")
 
     # Evaluated Trial Designs
     trials_evaluated: List[TrialDesignEvaluation] = Field(default_factory=list)

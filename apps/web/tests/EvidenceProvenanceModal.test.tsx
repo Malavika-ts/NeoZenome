@@ -152,4 +152,81 @@ describe("Evidence provenance modal", () => {
     expect(screen.getByText(/94%/)).toBeTruthy();
     expect(screen.getByText(/84%/)).toBeTruthy();
   });
+
+  it("explains un-ingested evidence and reports missing provenance API data", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: "NOT_YET_INGESTED",
+          reason: "No evidence source records have been ingested for this asset.",
+          evidence: [],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            detail:
+              "NOT_YET_INGESTED: provenance records are not registered for asset 'tucatinib'.",
+          },
+          404,
+        ),
+      );
+
+    render(
+      <EvidenceProvenanceModal
+        isOpen
+        onClose={() => undefined}
+        asset1={{
+          id: "tucatinib",
+          name: "Tucatinib",
+          supporting_evidence: [],
+          contradicting_evidence: [],
+          unknowns: [],
+          ai_inferences: [],
+        } as never}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/Evidence status: NOT_YET_INGESTED/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /No evidence source records have been ingested for this asset/,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Provenance graph unavailable: NOT_YET_INGESTED/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("renders Model Calculation Lineage safely when optional asset fields are omitted", async () => {
+    const { fireEvent } = await import("@testing-library/react");
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: "NOT_YET_INGESTED",
+          reason: "No evidence source records have been ingested for this asset.",
+          evidence: [],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ detail: "NOT_YET_INGESTED" }, 404),
+      );
+
+    render(
+      <EvidenceProvenanceModal
+        isOpen
+        onClose={() => undefined}
+        asset1={{ id: "neratinib", name: "Neratinib" } as never}
+      />,
+    );
+
+    await screen.findByText(/Evidence status: NOT_YET_INGESTED/);
+    fireEvent.click(screen.getByText("Model Calculation Lineage"));
+    expect(screen.getByText(/Computed Score:\s*UNKNOWN%/)).toBeTruthy();
+    expect(screen.getByText(/Preclinical → IND:\s*UNKNOWN/)).toBeTruthy();
+  });
 });

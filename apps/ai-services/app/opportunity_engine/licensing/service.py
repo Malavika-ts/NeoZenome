@@ -499,3 +499,88 @@ class OwnershipAndLicensingService:
             ],
         )
         self._profiles_by_asset[poziotinib_id] = LicensingAndIPGuard.verify_profile(poziotinib_profile, strict=False)
+
+        # 4. Neratinib (Nerlynx)
+        neratinib_id = UUID("22222222-2222-2222-2222-222222222222")
+        neratinib_profile = AssetOwnershipProfile(
+            asset_id=neratinib_id,
+            developer="Puma Biotechnology, Inc.",
+            originator="Wyeth (acquired by Pfizer Inc.)",
+            current_owner="Puma Biotechnology, Inc. (US & Global licensee under Wyeth/Pfizer agreement)",
+            former_owners=["Wyeth", "Pfizer Inc."],
+            academic_origin=None,
+            licensing_status=LicensingStatus.PARTNERED,
+            licensing_status_rationale=(
+                "Exclusive worldwide license from Pfizer/Wyeth held by Puma Biotechnology; regional ex-US rights "
+                "sub-licensed to Pierre Fabre (Europe, North/West Africa, Greater China expansion), Pint Pharma "
+                "(Latin America), and Knight Therapeutics (Canada)."
+            ),
+            licensing_status_verified=True,
+            licensing_verification_source="Puma Biotechnology SEC Form 10-K (FY2024) & FDA Orange Book NDA 208051",
+            deal_history=[
+                OwnershipAndDealEvent(
+                    asset_id=neratinib_id,
+                    deal_type=DealType.LICENSING_ANNOUNCEMENT,
+                    licensor="Pfizer Inc. (Wyeth)",
+                    licensee="Puma Biotechnology, Inc.",
+                    territory="Worldwide",
+                    effective_date=date(2011, 10, 4),
+                    royalty_rate_pct="Tiered double-digit royalties on net sales",
+                    summary="Puma acquires exclusive global development and commercialization license for neratinib (PB272/HKI-272).",
+                    source_citation="Puma Biotechnology SEC Form 10-K License Agreement Disclosure",
+                ),
+                OwnershipAndDealEvent(
+                    asset_id=neratinib_id,
+                    deal_type=DealType.LICENSING_ANNOUNCEMENT,
+                    licensor="Puma Biotechnology, Inc.",
+                    licensee="CANbridge Life Sciences / Pint Pharma / Pierre Fabre / Knight Therapeutics",
+                    territory="Greater China (transitioned to Pierre Fabre in 2021), LATAM, Europe, Canada",
+                    effective_date=date(2018, 3, 29),
+                    royalty_rate_pct="Double-digit tiered ex-US royalties",
+                    summary="Regional commercialization sub-licenses covering Europe & Greater China (Pierre Fabre), Latin America (Pint Pharma), and Canada (Knight Therapeutics).",
+                    source_citation="Puma Biotechnology SEC Form 10-K & Partner Press Disclosures (2018-2021)",
+                ),
+                OwnershipAndDealEvent(
+                    asset_id=neratinib_id,
+                    deal_type=DealType.PARTNERSHIP,
+                    licensor="Puma Biotechnology, Inc. & Wyeth LLC",
+                    licensee="Sandoz Inc.",
+                    territory="United States (ANDA generic entry license)",
+                    effective_date=date(2022, 12, 13),
+                    summary="Paragraph IV litigation settlement granting Sandoz a non-exclusive sublicense to launch generic neratinib in the US on or around Dec 8, 2030.",
+                    source_citation="Puma Biotechnology SEC Form 8-K / 10-K (Sandoz Settlement, Dec 13, 2022)",
+                ),
+            ],
+            patents=[
+                PatentRecord(
+                    asset_id=neratinib_id,
+                    family_id="FAM-NERA-001",
+                    patent_number="US7399865B2",
+                    title="Substituted 3-cyanoquinolines as irreversible pan-HER tyrosine kinase inhibitors",
+                    assignee="Wyeth LLC (licensed to Puma Biotechnology, Inc.)",
+                    jurisdiction=PatentJurisdiction.US,
+                    filing_date=date(2002, 7, 29),
+                    priority_date=date(2001, 7, 30),
+                    expiration_date=date(2030, 12, 29),
+                    status=PatentStatus.GRANTED,
+                    claim_types=[PatentClaimType.COMPOSITION_OF_MATTER],
+                    composition_of_matter_expiry=date(2030, 12, 29),
+                    source_citation="FDA Orange Book NDA 208051 & USPTO Hatch-Waxman PTE (US 7,399,865 B2)",
+                ),
+                PatentRecord(
+                    asset_id=neratinib_id,
+                    family_id="FAM-NERA-002",
+                    patent_number="US10035788B2",
+                    title="Maleate salt forms of neratinib and pharmaceutical formulations",
+                    assignee="Puma Biotechnology, Inc. / Wyeth LLC",
+                    jurisdiction=PatentJurisdiction.US,
+                    filing_date=date(2008, 10, 15),
+                    priority_date=date(2007, 10, 16),
+                    expiration_date=date(2028, 10, 15),
+                    status=PatentStatus.GRANTED,
+                    claim_types=[PatentClaimType.FORMULATION],
+                    source_citation="FDA Orange Book NDA 208051 (US 10,035,788 B2)",
+                ),
+            ],
+        )
+        self._profiles_by_asset[neratinib_id] = LicensingAndIPGuard.verify_profile(neratinib_profile, strict=False)

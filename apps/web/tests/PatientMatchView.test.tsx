@@ -215,6 +215,36 @@ describe("PatientMatch workspace", () => {
     expect(screen.queryByText("Asset A")).toBeNull();
   });
 
+  it("renders direct intelligence fields returned by the API", async () => {
+    const directIntelligence = {
+      ...intelligence.data,
+      asset_id: "asset-a",
+      asset_name: "Asset A",
+      prediction_cutoff: "2026-10-09",
+      evaluated_at: "2026-10-09T00:00:00Z",
+      tenant_id: null,
+    };
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      if (String(input) === "/api/patient-match/scenario")
+        return Promise.resolve(jsonResponse(scenario));
+      if (String(input) === "/api/patient-match/intelligence/asset-a")
+        return Promise.resolve(jsonResponse(directIntelligence));
+      return Promise.resolve(new Response("not found", { status: 404 }));
+    });
+
+    render(<PatientMatchView />);
+    fireEvent.change(screen.getByLabelText("Disease / subtype"), {
+      target: { value: "Disease subtype X" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Rank populations" }));
+
+    expect(await screen.findByText("API population")).toBeTruthy();
+    expect(screen.getByText(/patient-model \/ v2/)).toBeTruthy();
+    expect(
+      screen.getByText("Primary population state:").parentElement?.textContent,
+    ).toContain("PREDICTED (API: ML_PREDICTION)");
+  });
+
   it("does not coerce malformed confidence strings into percentages", async () => {
     const malformedConfidence = {
       ...intelligence,

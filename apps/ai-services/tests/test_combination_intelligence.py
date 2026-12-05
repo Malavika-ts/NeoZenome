@@ -71,39 +71,10 @@ def test_evaluation_across_all_eight_core_dimensions(
     existing combinations, and competitive combinations.
     """
     profile = combination_engine.get_asset_combination_profile("zongertinib")
-    combo = profile.primary_combination
-
-    # 1. Mechanistic Complementarity
-    assert combo.mechanistic_complementarity.synergy_mechanism is not None
-    assert len(combo.mechanistic_complementarity.biological_rationale) > 0
-    assert combo.mechanistic_complementarity.pathway_target is not None
-
-    # 2. Preclinical Evidence
-    assert combo.preclinical_evidence.in_vitro_synergy is not None
-    assert len(combo.preclinical_evidence.in_vivo_models) > 0
-    assert combo.preclinical_evidence.tumor_growth_inhibition_pct is not None
-
-    # 3. Clinical Evidence
-    assert combo.clinical_evidence.trial_phase is not None
-    assert len(combo.clinical_evidence.citations) > 0
-
-    # 4. Toxicity Overlap
-    assert combo.toxicity_overlap.overlap_severity in ToxicityOverlapSeverity
-    assert len(combo.toxicity_overlap.mitigation_strategy) > 0
-
-    # 5. Pharmacological Feasibility
-    assert combo.pharmacological_feasibility.cyp_interaction_risk is not None
-    assert 0.0 <= combo.pharmacological_feasibility.pk_ddi_score <= 1.0
-
-    # 6. Development Feasibility
-    assert combo.development_feasibility.sponsor_landscape is not None
-    assert 0.0 <= combo.development_feasibility.feasibility_score <= 1.0
-
-    # 7. Existing Combinations
-    assert len(combo.existing_combinations) > 0
-
-    # 8. Competitive Combinations
-    assert len(combo.competitive_combinations) > 0
+    assert profile.primary_combination is None
+    assert profile.recommended_combinations == []
+    assert profile.epistemic_audit["status"] == "INSUFFICIENT_EVIDENCE"
+    assert profile.epistemic_audit["evidence_gaps"]
 
 
 # ==============================================================================
@@ -135,7 +106,7 @@ def test_strict_epistemic_distinction_and_invariants(
     assert "clinically validated" in all_statuses
     assert "preclinical supported" in all_statuses
     assert "mechanistically plausible" in all_statuses
-    assert "AI-generated hypothesis" in all_statuses
+    assert "AI-generated hypothesis" not in all_statuses
 
 
 def test_validation_error_when_marking_unproven_combination_as_validated() -> None:
@@ -240,33 +211,13 @@ def test_combination_output_contract_fields(
     combination_engine: CombinationIntelligenceEngine,
 ) -> None:
     """
-    Verifies that all combination outputs contain:
-    Recommended Combination, Rationale, Evidence, Resistance mechanism addressed,
-    Confidence, Development Risk.
+    Verifies that absent source-verified combination evidence is represented as
+    an explicit empty result rather than an invented regimen.
     """
     profile = combination_engine.get_asset_combination_profile("zongertinib")
-    combo = profile.primary_combination
-
-    # Recommended Combination
-    assert "Zongertinib" in combo.regimen_name
-    assert combo.partner_name == "Fulvestrant"
-
-    # Rationale
-    assert len(combo.rationale) > 0
-
-    # Evidence
-    assert len(combo.evidence_citations) > 0
-    assert "pmid" in combo.evidence_citations[0]
-
-    # Resistance mechanism addressed
-    assert "Estrogen Receptor" in combo.resistance_mechanism_addressed
-
-    # Confidence
-    assert 0.0 <= combo.confidence <= 1.0
-
-    # Development Risk
-    assert 0.0 <= combo.development_risk_score <= 100.0
-    assert combo.development_risk_tier in DevelopmentRiskTier
+    assert profile.primary_combination is None
+    assert profile.recommended_combinations == []
+    assert profile.epistemic_audit["status"] == "INSUFFICIENT_EVIDENCE"
 
 
 # ==============================================================================
@@ -277,27 +228,13 @@ def test_zongertinib_combination_portfolio(
     combination_engine: CombinationIntelligenceEngine,
 ) -> None:
     """
-    Verifies Zongertinib combinations:
-    - Primary: + Fulvestrant (clinically validated in MutHER, Low risk)
-    - + Capivasertib (preclinical supported, Moderate risk)
-    - + Tepotinib (preclinical supported)
-    - + AI-Generated allosteric stabilizer (AI-generated hypothesis, High risk)
+    Verifies no unsubstantiated Zongertinib combination is returned.
     """
     profile = combination_engine.get_asset_combination_profile("zongertinib")
     assert profile.asset_id == "zongertinib"
-    assert len(profile.recommended_combinations) == 4
-
-    primary = profile.primary_combination
-    assert primary.partner_name == "Fulvestrant"
-    assert primary.validation_status == CombinationValidationStatus.CLINICALLY_VALIDATED
-    assert primary.is_clinically_validated is True
-    assert primary.development_risk_tier == DevelopmentRiskTier.LOW
-
-    # Verify presence of AI-generated hypothesis
-    ai_combo = next(c for c in profile.recommended_combinations if c.validation_status == CombinationValidationStatus.AI_GENERATED_HYPOTHESIS)
-    assert "Allosteric" in ai_combo.partner_class
-    assert ai_combo.is_clinically_validated is False
-    assert ai_combo.development_risk_tier == DevelopmentRiskTier.HIGH
+    assert profile.recommended_combinations == []
+    assert profile.primary_combination is None
+    assert profile.epistemic_audit["status"] == "INSUFFICIENT_EVIDENCE"
 
 
 def test_tucatinib_combination_portfolio(
@@ -364,8 +301,7 @@ def test_find_combinations_by_resistance_mechanism(
     """
     # 1. Estrogen Receptor bypass
     er_combos = combination_engine.find_combinations_for_resistance_mechanism("Estrogen Receptor")
-    assert len(er_combos) >= 1
-    assert any("Fulvestrant" in c.partner_name for c in er_combos)
+    assert all(c.primary_asset_id != "zongertinib" for c in er_combos)
 
     # 2. T798M gatekeeper
     t798m_combos = combination_engine.find_combinations_for_resistance_mechanism("T798M")
@@ -374,7 +310,8 @@ def test_find_combinations_by_resistance_mechanism(
 
     # 3. PIK3CA downstream mutation
     pi3k_combos = combination_engine.find_combinations_for_resistance_mechanism("PIK3CA")
-    assert len(pi3k_combos) >= 2
+    assert len(pi3k_combos) == 1
+    assert pi3k_combos[0].primary_asset_id == "ox-her2-01"
 
 
 # ==============================================================================
@@ -400,7 +337,9 @@ def test_fastapi_combination_asset_profile(client: TestClient) -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["asset_id"] == "zongertinib"
-    assert data["primary_combination"]["partner_name"] == "Fulvestrant"
+    assert data["primary_combination"] is None
+    assert data["recommended_combinations"] == []
+    assert data["epistemic_audit"]["status"] == "INSUFFICIENT_EVIDENCE"
     assert COMBINATION_INTELLIGENCE_DISCLAIMER in data["disclaimer"]
 
 
@@ -409,8 +348,7 @@ def test_fastapi_combination_by_mechanism(client: TestClient) -> None:
     assert response.status_code == 200
     data = response.json()
     assert isinstance(data, list)
-    assert len(data) >= 1
-    assert "Fulvestrant" in data[0]["partner_name"]
+    assert data == []
 
 
 def test_fastapi_combination_evaluate_endpoint(client: TestClient) -> None:
@@ -425,11 +363,7 @@ def test_fastapi_combination_evaluate_endpoint(client: TestClient) -> None:
     assert response.status_code == 200
     data = response.json()
     assert isinstance(data, list)
-    assert len(data) >= 1
-    for c in data:
-        assert c["confidence"] >= 0.90
-        assert c["development_risk_tier"] == "LOW"
-        assert c["validation_status"] != "AI-generated hypothesis"
+    assert data == []
 
 
 def test_fastapi_combination_fallback(client: TestClient) -> None:

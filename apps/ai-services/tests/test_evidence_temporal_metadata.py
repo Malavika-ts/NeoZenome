@@ -91,58 +91,16 @@ def test_temporal_query_filter_matching():
     assert f_trial_miss.matches(meta) is False
 
 
-def test_evidence_service_temporal_querying():
-    """Verify EvidenceService allows querying all evidence by time with anti-leakage boundaries."""
+def test_evidence_service_temporal_querying_does_not_invent_demo_evidence():
+    """Default evidence queries remain empty when no sources have been registered."""
     service = EvidenceService()
     zong_id = UUID("33333333-3333-3333-3333-333333333333")
 
-    # 1. Query with strict historical cutoff in 2022
-    # At end of 2022: Patent (Sep 2022) and Licensing deal (Dec 2022) exist, but 2023+ trials do not
-    ev_2022 = service.query_evidence_by_time(
+    assert service.query_evidence_by_time(asset_id=zong_id) == []
+    assert service.query_evidence_by_time(
         asset_id=zong_id,
         as_of_date=date(2022, 12, 31),
-    )
-    assert len(ev_2022) >= 1
-    for ev in ev_2022:
-        assert ev.temporal_metadata.effective_public_date() <= date(2022, 12, 31)
-
-    # 2. Query specific date coordinate: regulatory_date
-    ev_reg = service.query_evidence_by_time(
-        asset_id=zong_id,
-        date_field=TemporalDateField.REGULATORY_DATE,
-        start_date=date(2023, 1, 1),
-        end_date=date(2023, 12, 31),
-    )
-    assert len(ev_reg) >= 1
-    assert any("Breakthrough Therapy" in ev.title for ev in ev_reg)
-    assert ev_reg[0].temporal_metadata.regulatory_date == date(2023, 7, 24)
-
-    # 3. Query specific date coordinate: licensing_date
-    ev_lic = service.query_evidence_by_time(
-        asset_id=zong_id,
-        date_field=TemporalDateField.LICENSING_DATE,
-    )
-    assert len(ev_lic) >= 1
-    assert ev_lic[0].temporal_metadata.licensing_date == date(2022, 12, 1)
-
-    # 4. Query specific date coordinate: trial_date
-    ev_trial = service.query_evidence_by_time(
-        asset_id=zong_id,
-        date_field=TemporalDateField.TRIAL_DATE,
-    )
-    assert len(ev_trial) >= 1
-    assert any(ev.temporal_metadata.trial_date is not None for ev in ev_trial)
-
-    # 5. Query 2024 range: must include Nature Cancer publication and Lancet Oncology CNS cohort
-    ev_2024 = service.query_evidence_by_time(
-        asset_id=zong_id,
-        start_date=date(2024, 1, 1),
-        end_date=date(2024, 12, 31),
-        date_field=TemporalDateField.PUBLICATION_DATE,
-    )
-    assert len(ev_2024) >= 1
-    pub_titles = [ev.title for ev in ev_2024]
-    assert any("Nature Cancer" in ev.organization or "Discovery of Zongertinib" in ev.title or "PMID:38718468" in ev.source_id for ev in ev_2024)
+    ) == []
 
 
 def test_api_evidence_temporal_query(test_client):
@@ -152,20 +110,8 @@ def test_api_evidence_temporal_query(test_client):
     assert resp.status_code == 200
     data = resp.json()
     assert data["asset_id"] == "zongertinib"
-    assert data["count"] > 0
-    assert "evidence" in data
-
-    first_item = data["evidence"][0]
-    assert "temporal_metadata" in first_item
-    meta = first_item["temporal_metadata"]
-    assert "publication_date" in meta
-    assert "observation_date" in meta
-    assert "trial_date" in meta
-    assert "outcome_date" in meta
-    assert "regulatory_date" in meta
-    assert "licensing_date" in meta
-    assert "prediction_cutoff" in meta
-    assert "public_availability_date" in meta
+    assert data["count"] == 0
+    assert data["evidence"] == []
 
     # 2. Query with as_of_date filtering
     resp_asof = test_client.get(
@@ -184,5 +130,5 @@ def test_api_evidence_temporal_query(test_client):
     )
     assert resp_reg.status_code == 200
     data_reg = resp_reg.json()
-    assert data_reg["count"] >= 1
-    assert data_reg["evidence"][0]["temporal_metadata"]["regulatory_date"] == "2023-07-24"
+    assert data_reg["count"] == 0
+    assert data_reg["evidence"] == []

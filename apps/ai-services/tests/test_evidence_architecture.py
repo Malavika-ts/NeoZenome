@@ -41,6 +41,13 @@ def client() -> TestClient:
     return TestClient(app)
 
 
+def test_demo_evidence_is_not_loaded_by_default() -> None:
+    service = EvidenceService()
+    asset_id = UUID("33333333-3333-3333-3333-333333333333")
+
+    assert service.get_asset_evidence(asset_id) == []
+
+
 def test_evidence_sources_all_eight_types() -> None:
     """
     Verifies that all 8 required source types are supported with all 18 attributes:
@@ -155,32 +162,55 @@ def test_registry_and_unavailable_calibration_are_not_peer_review_or_biological_
     assert patent.reference_status == "unverifiable"
 
 
-def test_asco_annual_meeting_record_is_conference_abstract_not_trial_registry() -> None:
+def test_conference_abstract_source_type_is_distinct_from_trial_registry() -> None:
     service = EvidenceService()
     asset_id = UUID("33333333-3333-3333-3333-333333333333")
-
+    service.register_evidence(
+        asset_id=asset_id,
+        source_type=SourceType.CONFERENCE_ABSTRACT,
+        source_id="ABSTRACT-CLASSIFICATION-TEST",
+        title="Conference abstract source classification test",
+        authors=[],
+        organization="Conference abstract test fixture",
+        publication_date=date(2024, 1, 1),
+        retrieval_date=date(2024, 1, 2),
+        url_reference="https://example.org/conference-abstract-test",
+        study_type="conference_abstract",
+        peer_reviewed=False,
+        reference_status="unverified",
+        reference_validation_note="Classification-only test record; no scientific claims.",
+    )
+    service.register_evidence(
+        asset_id=asset_id,
+        source_type=SourceType.CLINICAL_TRIAL,
+        source_id="TRIAL-REGISTRY-CLASSIFICATION-TEST",
+        title="Trial registry source classification test",
+        authors=[],
+        organization="Trial registry test fixture",
+        publication_date=date(2024, 1, 1),
+        retrieval_date=date(2024, 1, 2),
+        url_reference="https://example.org/trial-registry-test",
+        study_type="clinical_trial_registry",
+        peer_reviewed=False,
+        reference_status="unverified",
+        reference_validation_note="Classification-only test record; no scientific claims.",
+    )
     records = service.get_asset_evidence(asset_id)
-    asco_records = [
+    abstracts = [
         record for record in records
-        if "ASCO Annual Meeting 2024" in record.organization
-        or "ASCO" in record.organization
+        if record.source_id == "ABSTRACT-CLASSIFICATION-TEST"
     ]
-
-    assert asco_records
-    for record in asco_records:
-        assert record.source_type == SourceType.CONFERENCE_ABSTRACT
-        assert record.peer_reviewed is False
-        assert "ASCO" in record.organization
-        assert record.url_reference.startswith("https://ascopubs.org/")
-        assert record.source_id != ""
+    assert len(abstracts) == 1
+    assert abstracts[0].source_type == SourceType.CONFERENCE_ABSTRACT
+    assert abstracts[0].peer_reviewed is False
 
     registry_records = [
         record for record in records
-        if record.source_type == SourceType.CLINICAL_TRIAL
-        and record.source_id.startswith("NCT")
+        if record.source_id == "TRIAL-REGISTRY-CLASSIFICATION-TEST"
     ]
-    assert registry_records
-    assert all(record.peer_reviewed is False for record in registry_records)
+    assert len(registry_records) == 1
+    assert registry_records[0].source_type == SourceType.CLINICAL_TRIAL
+    assert registry_records[0].peer_reviewed is False
 
 
 def test_source_types_calibration_unknowns_and_deduplication_are_preserved() -> None:
@@ -377,43 +407,19 @@ def test_repeated_source_insertion_and_history_deduplicate_exact_keys(client: Te
     assert isinstance(history_payload["milestones"], list)
 
 
-def test_registry_and_peer_reviewed_publication_remain_distinct(client: TestClient) -> None:
+def test_unavailable_registry_and_publication_data_are_not_fabricated(client: TestClient) -> None:
     evidence_response = client.get("/api/v1/decision/assets/zongertinib/evidence")
     assert evidence_response.status_code == 200
     evidence_payload = evidence_response.json()
 
-    registry = [
-        item for item in evidence_payload["evidence"]
-        if item["source_type"] == "clinical_trial"
-        and item["source_id"].startswith("NCT")
-    ]
-    publications = [
-        item for item in evidence_payload["evidence"]
-        if item["source_type"] == "publication"
-    ]
-
-    assert registry
-    assert all(item["peer_reviewed"] is False for item in registry)
-    assert all("NCT" in item["source_id"] for item in registry)
-    assert publications
-    assert all(item["peer_reviewed"] is True for item in publications)
+    assert evidence_payload["evidence"] == []
+    assert evidence_payload["evidence_status"] == "NOT_YET_INGESTED"
+    assert evidence_payload["message"]
 
     history = client.get("/api/assets/zongertinib/history?as_of=2026-11-28")
     assert history.status_code == 200
     history_payload = history.json()
-    history_registry = [
-        item for item in history_payload["evidence"]
-        if item["source_type"] == "clinical_trial"
-        and item["source_id"].startswith("NCT")
-    ]
-    history_publications = [
-        item for item in history_payload["evidence"]
-        if item["source_type"] == "publication"
-    ]
-    assert history_registry
-    assert all(item["peer_reviewed"] is False for item in history_registry)
-    assert history_publications
-    assert all(item["peer_reviewed"] is True for item in history_publications)
+    assert history_payload["evidence"] == []
 
 
 def test_extracted_observations_retains_required_attributes() -> None:
@@ -427,13 +433,13 @@ def test_extracted_observations_retains_required_attributes() -> None:
     src = service.register_evidence(
         asset_id=test_asset_id,
         source_type=SourceType.PUBLICATION,
-        source_id="PMID:38718468",
+        source_id="PUBLICATION-OBSERVATION-TEST",
         title="Test Observation Paper",
         authors=["Author A"],
         organization="Nature",
         publication_date=date(2024, 1, 1),
         retrieval_date=date(2024, 1, 10),
-        url_reference="https://pubmed.ncbi.nlm.nih.gov/38718468/",
+        url_reference="https://example.org/publication-observation-test",
         study_type="in_vitro",
     )
 
@@ -453,7 +459,7 @@ def test_extracted_observations_retains_required_attributes() -> None:
         observation_state=ScientificEvidenceState.VERIFIED_FACT,
     )
 
-    assert obs.source_ref == "PMID:38718468"
+    assert obs.source_ref == "PUBLICATION-OBSERVATION-TEST"
     assert obs.source_location == "Table 2, row 4"
     assert "Mean IC50 was 2.4 nM" in obs.extracted_text_or_value
     assert obs.normalized_value == 2.4
@@ -607,20 +613,29 @@ def test_temporal_cutoff_prevents_information_leakage() -> None:
     """
     service = EvidenceService()
     asset_id = UUID("33333333-3333-3333-3333-333333333333")
+    service.register_evidence(
+        asset_id=asset_id,
+        source_type=SourceType.PUBLICATION,
+        source_id="PUBLICATION-TEMPORAL-TEST",
+        title="Temporal cutoff test record",
+        authors=[],
+        organization="Test fixture",
+        publication_date=date(2025, 1, 13),
+        retrieval_date=date(2025, 1, 13),
+        url_reference="https://example.org/temporal-cutoff-test",
+        study_type="temporal_test",
+        observation_date=date(2025, 1, 13),
+        public_availability_date=date(2025, 1, 13),
+        prediction_cutoff=date(2025, 1, 14),
+        reference_status="unverified",
+        reference_validation_note="Temporal filtering test record; no scientific claims.",
+    )
 
-    # In 2022, only pre-2023 evidence should be visible
-    evidence_2022 = service.get_asset_evidence(asset_id, cutoff_date=date(2022, 12, 31))
-    for ev in evidence_2022:
-        assert ev.publication_date <= date(2022, 12, 31)
-
-    # None of the 2023 or 2024 papers or trials should be in evidence_2022
-    assert not any(ev.source_id == "PMID:38718468" for ev in evidence_2022)
-    assert not any(ev.source_id == "NCT04886804" for ev in evidence_2022)
-
-    # In 2024, all evidence including Nature Cancer 2024 is visible
     evidence_2024 = service.get_asset_evidence(asset_id, cutoff_date=date(2024, 12, 31))
-    assert any(ev.source_id == "PMID:38718468" for ev in evidence_2024)
-    assert len(evidence_2024) > len(evidence_2022)
+    assert evidence_2024 == []
+
+    evidence_2025 = service.get_asset_evidence(asset_id, cutoff_date=date(2025, 12, 31))
+    assert [ev.source_id for ev in evidence_2025] == ["PUBLICATION-TEMPORAL-TEST"]
 
 
 def test_evidence_api_endpoints(client: TestClient) -> None:
@@ -632,34 +647,27 @@ def test_evidence_api_endpoints(client: TestClient) -> None:
     assert resp.status_code == 200
     data = resp.json()
     assert data["asset_id"] == "zongertinib"
-    assert data["count"] >= 3
-    assert len(data["evidence"]) >= 3
-
-    # Check first evidence item has full provenance
-    first_ev = data["evidence"][0]
-    assert "source_type" in first_ev
-    assert "quality_score" in first_ev
-    assert "observations" in first_ev
-    assert len(first_ev["observations"]) > 0
+    assert data["count"] == 0
+    assert data["evidence"] == []
+    assert data["evidence_status"] == "NOT_YET_INGESTED"
 
     # 2. Lineage Graph Endpoint
     resp_lineage = client.get("/api/v1/decision/assets/zongertinib/lineage")
     assert resp_lineage.status_code == 200
     lineage_data = resp_lineage.json()
-    assert lineage_data["is_lineage_complete"] is True
-    assert len(lineage_data["sources"]) > 0
-    assert len(lineage_data["observations"]) > 0
-    assert len(lineage_data["derived_features"]) > 0
-    assert len(lineage_data["model_outputs"]) > 0
-    assert len(lineage_data["relationships"]) > 0
+    assert lineage_data["is_lineage_complete"] is False
+    assert lineage_data["sources"] == []
+    assert lineage_data["observations"] == []
+    assert lineage_data["derived_features"] == []
+    assert lineage_data["model_outputs"] == []
+    assert lineage_data["relationships"] == []
 
     # 3. Lineage Verification Endpoint
     resp_verify = client.get("/api/v1/decision/assets/zongertinib/lineage/verify")
     assert resp_verify.status_code == 200
     verify_data = resp_verify.json()
-    assert verify_data["is_lineage_complete"] is True
-    assert verify_data["orphaned_scores_count"] == 0
-    assert verify_data["audit_pass"] is True
+    assert verify_data["is_lineage_complete"] is False
+    assert verify_data["audit_pass"] is False
 
 
 def test_database_migration_014_exists() -> None:

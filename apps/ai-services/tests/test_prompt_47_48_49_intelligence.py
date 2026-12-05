@@ -511,7 +511,7 @@ def test_combination_classifications_require_explicit_provenance(
 def test_existing_routes_expose_synthesis_contracts():
     from app.main import app
 
-    paths = {route.path for route in app.routes}
+    paths = set(app.openapi()["paths"])
     assert "/api/v1/patient-match/intelligence/{asset_id}" in paths
     assert "/api/v1/resistance/intelligence/{asset_id}" in paths
     assert "/api/v1/combination/intelligence/{asset_id}" in paths

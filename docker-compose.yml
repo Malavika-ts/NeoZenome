@@ -2,6 +2,8 @@ name: ai-rxos
 
 x-py-service: &py-service
   env_file: .env
+  environment:
+    REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0"
   networks: [ai-rxos]
   restart: unless-stopped
   depends_on:
@@ -27,12 +29,12 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ai_rxos}
       POSTGRES_USER: ${POSTGRES_USER:-ai_rxos}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       POSTGRES_ADMIN_USER: ${POSTGRES_ADMIN_USER:-ai_rxos}
-      POSTGRES_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-changeme}
+      POSTGRES_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}
       POSTGRES_APP_USER: ${POSTGRES_APP_USER:-ai_rxos_app}
-      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-changeme_app}
-    ports: ["15432:5432"]
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD must be set}
+    ports: ["127.0.0.1:15432:5432"]
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -48,12 +50,12 @@ services:
   neo4j:
     image: neo4j:5.26-community
     environment:
-      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-changeme_neo4j}
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:?NEO4J_PASSWORD must be set}
       NEO4J_server_memory_pagecache_size: 512M
       NEO4J_server_memory_heap_max__size: 1G
     ports:
-      - "7474:7474" # browser
-      - "7687:7687" # bolt
+      - "127.0.0.1:7474:7474" # browser
+      - "127.0.0.1:7687:7687" # bolt
     volumes:
       - neo4j-data:/data
     healthcheck:
@@ -66,11 +68,14 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
+    ports: ["127.0.0.1:6379:6379"]
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -82,14 +87,14 @@ services:
     environment:
       discovery.type: single-node
       DISABLE_SECURITY_PLUGIN: "false"
-      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_PASSWORD:-AiRxOS#Search9K}
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_PASSWORD:?OPENSEARCH_PASSWORD must be set}
       OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
     ports:
-      - "9200:9200"
+      - "127.0.0.1:9200:9200"
     volumes:
       - opensearch-data:/usr/share/opensearch/data
     healthcheck:
-      test: ["CMD-SHELL", "curl -sku admin:${OPENSEARCH_PASSWORD:-AiRxOS#Search9K} https://localhost:9200/_cluster/health || exit 1"]
+      test: ["CMD-SHELL", "curl -sku admin:${OPENSEARCH_PASSWORD:?OPENSEARCH_PASSWORD must be set} https://localhost:9200/_cluster/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 15
@@ -105,8 +110,8 @@ services:
     env_file: .env
     environment:
       PORT: "8081"
-      AUTH_MIGRATION_DATABASE_URL: ${AUTH_MIGRATION_DATABASE_URL:-postgresql://${POSTGRES_USER:-ai_rxos}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-ai_rxos}}
-    ports: ["8081:8081"]
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0"
+      AUTH_MIGRATION_DATABASE_URL: ${AUTH_MIGRATION_DATABASE_URL:-postgresql://${POSTGRES_USER:-ai_rxos}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-ai_rxos}}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -120,11 +125,12 @@ services:
       PORT: "8084"
       OPENSEARCH_URL: "https://node-0.example.com:9200"
       OPENSEARCH_CA_CERT: /etc/ai-rxos/opensearch-root-ca.pem
+      OPENSEARCH_SHARD_COUNT: "1"
+      OPENSEARCH_REPLICAS: "0"
       SEARCH_RETRIEVAL_PROVIDER: llm_wiki
       SEARCH_INTERNAL_TOKEN: ${SEARCH_INTERNAL_TOKEN:?SEARCH_INTERNAL_TOKEN must be set}
       LLM_WIKI_URL: "http://llm-wiki:8092"
-      LLM_WIKI_API_KEY: ${LLM_WIKI_API_KEY:-}
-    ports: ["8084:8084"]
+      LLM_WIKI_API_KEY: ${LLM_WIKI_API_KEY:?LLM_WIKI_API_KEY must be set}
     volumes:
       - ./infra/certs/opensearch-demo-root-ca.pem:/etc/ai-rxos/opensearch-root-ca.pem:ro
     depends_on:
@@ -139,7 +145,8 @@ services:
     env_file: .env
     environment:
       PORT: "8080"
-    ports: ["8080:8080"]
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+    ports: ["127.0.0.1:8080:8080"]
     depends_on: [auth, search, literature, kg, agents, workflows, reports, docking, ai-services, knowledge-service]
     networks: [ai-rxos]
     restart: unless-stopped
@@ -150,12 +157,12 @@ services:
     build: { context: ., dockerfile: services/literature/Dockerfile }
     environment:
       PORT: "8082"
-      DATABASE_URL: ${LITERATURE_DATABASE_URL:-postgresql://ai_rxos_app:${POSTGRES_APP_PASSWORD:-changeme_app}@postgres:5432/${POSTGRES_DB:-ai_rxos}}
-      LITERATURE_DATABASE_URL: ${LITERATURE_DATABASE_URL:-postgresql://ai_rxos_app:${POSTGRES_APP_PASSWORD:-changeme_app}@postgres:5432/${POSTGRES_DB:-ai_rxos}}
-      LITERATURE_MIGRATION_DATABASE_URL: ${LITERATURE_MIGRATION_DATABASE_URL:-postgresql://${POSTGRES_USER:-ai_rxos}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-ai_rxos}}
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0"
+      DATABASE_URL: ${LITERATURE_DATABASE_URL:-postgresql://ai_rxos_app:${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-ai_rxos}}
+      LITERATURE_DATABASE_URL: ${LITERATURE_DATABASE_URL:-postgresql://ai_rxos_app:${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-ai_rxos}}
+      LITERATURE_MIGRATION_DATABASE_URL: ${LITERATURE_MIGRATION_DATABASE_URL:-postgresql://${POSTGRES_USER:-ai_rxos}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-ai_rxos}}
       LLM_WIKI_URL: http://llm-wiki:8092
-      LLM_WIKI_API_KEY: ${LLM_WIKI_API_KEY:-}
-    ports: ["8082:8082"]
+      LLM_WIKI_API_KEY: ${LLM_WIKI_API_KEY:?LLM_WIKI_API_KEY must be set}
     # Overrides (not merges with) the x-py-service anchor's depends_on, so
     # postgres/redis are repeated here alongside llm-wiki.
     depends_on:
@@ -168,11 +175,11 @@ services:
     build: { context: ., dockerfile: services/kg/Dockerfile }
     environment:
       PORT: "8083"
-      DATABASE_URL: ${DATABASE_URL:-postgresql://ai_rxos_app:${POSTGRES_APP_PASSWORD:-changeme_app}@postgres:5432/ai_rxos}
-      JWT_SECRET: ${JWT_SECRET:-change_this_dev_secret_before_deploying}
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0"
+      DATABASE_URL: ${DATABASE_URL:-postgresql://ai_rxos_app:${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD must be set}@postgres:5432/ai_rxos}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
       SEARCH_SERVICE_URL: http://search:8084
       SEARCH_INTERNAL_TOKEN: ${SEARCH_INTERNAL_TOKEN:?SEARCH_INTERNAL_TOKEN must be set}
-    ports: ["8083:8083"]
     depends_on:
       postgres: { condition: service_healthy }
       neo4j: { condition: service_healthy }
@@ -182,7 +189,7 @@ services:
     build: { context: ., dockerfile: services/agents/Dockerfile }
     environment:
       PORT: "8085"
-    ports: ["8085:8085"]
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0"
 
   agents-worker:
     <<: *py-service
@@ -196,35 +203,35 @@ services:
     build: { context: ., dockerfile: services/workflows/Dockerfile }
     environment:
       PORT: "8086"
-    ports: ["8086:8086"]
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0"
 
   reports:
     <<: *py-service
     build: { context: ., dockerfile: services/reports/Dockerfile }
     environment:
       PORT: "8087"
-    ports: ["8087:8087"]
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0"
 
   docking:
     <<: *py-service
     build: { context: ., dockerfile: services/docking/Dockerfile }
     environment:
       PORT: "8088"
-    ports: ["8088:8088"]
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0"
 
   ai-services:
     <<: *py-service
     build: { context: ., dockerfile: apps/ai-services/Dockerfile }
     environment:
       PORT: "8090"
-    ports: ["8090:8090"]
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0"
 
   knowledge-service:
     <<: *py-service
     build: { context: ., dockerfile: apps/knowledge-service/Dockerfile }
     environment:
       PORT: "8091"
-    ports: ["8091:8091"]
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0"
     depends_on:
       neo4j: { condition: service_healthy }
 
@@ -233,8 +240,7 @@ services:
     build: { context: ., dockerfile: services/llm-wiki/Dockerfile }
     environment:
       PORT: "8092"
-      LLM_WIKI_API_KEY: ${LLM_WIKI_API_KEY:-}
-    ports: ["8092:8092"]
+      LLM_WIKI_API_KEY: ${LLM_WIKI_API_KEY:?LLM_WIKI_API_KEY must be set}
 
   # â”€â”€ Frontends â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   web:
@@ -243,7 +249,7 @@ services:
     environment:
       PORT: "3000"
       NEXT_PUBLIC_API_BASE_URL: http://localhost:8080
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
     depends_on: [api-gateway]
     networks: [ai-rxos]
     restart: unless-stopped
@@ -253,7 +259,7 @@ services:
     environment:
       PORT: "3001"
       NEXT_PUBLIC_API_BASE_URL: "http://localhost:8080"
-    ports: ["3001:3001"]
+    ports: ["127.0.0.1:3001:3001"]
     depends_on: [api-gateway]
     networks: [ai-rxos]
     restart: unless-stopped

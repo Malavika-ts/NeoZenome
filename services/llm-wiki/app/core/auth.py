@@ -10,14 +10,16 @@ async def require_api_key(authorization: str | None = Header(default=None)) -> N
 
     Matches the bearer scheme services/literature's LLMWikiClient and
     services/search's LLMWikiProvider already send
-    (`Authorization: Bearer {LLM_WIKI_API_KEY}`). When LLM_WIKI_API_KEY is
-    not configured, requests are accepted unauthenticated -- this mirrors
-    the client's own behavior (it only attaches the header when it has a
-    key) and keeps local dev frictionless; app/main.py logs a warning at
-    startup when this dev posture is active.
+    (`Authorization: Bearer {LLM_WIKI_API_KEY}`).     When LLM_WIKI_API_KEY is unset, unauthenticated access is limited to
+    local/test development. Production settings reject a missing or weak key.
     """
     settings = get_settings()
     if not settings.llm_wiki_api_key:
+        if settings.environment.casefold() in {"production", "prod"}:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="service authentication is not configured",
+            )
         return
 
     if not authorization or not authorization.lower().startswith("bearer "):

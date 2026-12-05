@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import List
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.opportunity_engine.biology.router import get_biology_engine
 from app.opportunity_engine.clinical.router import get_clinical_engine
@@ -93,7 +93,10 @@ def get_asset_patient_match(asset_id: str) -> AssetPatientMatchProfile:
     Regulatory disclaimer included.
     """
     engine = get_patient_match_engine()
-    profile = engine.get_asset_patient_match(asset_id)
+    try:
+        profile = engine.get_asset_patient_match(asset_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
     return profile
 
 

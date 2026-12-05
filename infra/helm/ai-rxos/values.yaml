@@ -55,8 +55,12 @@ postgresql:
   enabled: true
   auth:
     username: ai_rxos
-    password: changeme
+    password: ""
     database: ai_rxos
+    existingSecret: ai-rxos-secrets
+    secretKeys:
+      adminPasswordKey: POSTGRES_PASSWORD
+      userPasswordKey: POSTGRES_PASSWORD
   image:
     repository: pgvector/pgvector
     tag: pg16
@@ -72,7 +76,9 @@ redis:
   enabled: true
   architecture: standalone
   auth:
-    enabled: false
+    enabled: true
+    existingSecret: ai-rxos-secrets
+    existingSecretPasswordKey: REDIS_PASSWORD
   master:
     persistence:
       size: 5Gi
@@ -82,7 +88,7 @@ neo4j:
   enabled: true
   neo4j:
     name: ai-rxos
-    password: changeme_neo4j
+    password: ""
   volumes:
     data:
       mode: dynamic
@@ -142,17 +148,17 @@ externalSecret:
   refreshInterval: 1h
 
 secrets:
-  postgresPassword: changeme
-  postgresAppPassword: changeme_app
-  neo4jPassword: changeme_neo4j
+  postgresPassword: ""
+  postgresAppPassword: ""
+  neo4jPassword: ""
   redisPassword: ""
-  opensearchPassword: AiRxOS#Search9K
-  jwtSecret: change_this_dev_secret_before_deploying
+  opensearchPassword: ""
+  jwtSecret: ""
   searchInternalToken: ""
-  executionPayloadKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  executionPayloadKey: ""
   # services/auth-adapter (BetterAuth scaffold) — see
   # services/auth-adapter/README.md.
-  betterAuthSecret: change_this_dev_secret_before_deploying
+  betterAuthSecret: ""
   # services/search placeholder retrieval providers — empty until real
   # credentials exist (see services/search/README.md).
   llmWikiApiKey: ""

@@ -321,55 +321,55 @@ class CommercialOpportunityEngine:
         inc_jp = 85000
         met_rate = 55.0
         tot_met = int((inc_us + inc_eu5 + inc_jp) * (met_rate / 100.0))  # 279,400
-        bio_prev = 3.0  # HER2 TKD activating mutations
-        testing_rate = 82.0  # NGS adoption in advanced non-squamous NSCLC
+        bio_prev = 3.0  # HER2 TKD activating mutations (~2-4% non-squamous NSCLC)
+        testing_rate = 82.0  # NGS adoption baseline in advanced non-squamous NSCLC
         eligible_patients = int(tot_met * (bio_prev / 100.0) * (testing_rate / 100.0))  # ~6,873 / yr
 
         assumptions: List[CommercialAssumptionRecord] = [
             CommercialAssumptionRecord(
-                key="nsclc_incidence",
-                parameter_label="Annual NSCLC Incidence (US/EU5/JP)",
-                parameter_value="508,000 cases",
-                provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
-                source_citation="SEER 2024 / Globocan 2024 Registries",
-                methodology="Summed epidemiological incidence across US (238k), EU5 (185k), and Japan (85k)",
-                confidence=0.92,
+                key="regulatory_approval",
+                parameter_label="FDA Regulatory Approval Status (HERNEXEOS)",
+                parameter_value="Accelerated approval in 2L+ (Aug 8, 2025) & 1L (Feb 26, 2026) HER2-mutant non-squamous NSCLC (120 mg QD)",
+                provenance=AssumptionProvenance.OBSERVED,
+                source_citation="FDA Drug Label HERNEXEOS (NDA 219042; Boehringer Ingelheim)",
+                methodology="Audited USPI label indications and dosing (ORIG-1 & SUPPL-1)",
+                confidence=0.98,
             ),
             CommercialAssumptionRecord(
-                key="her2_mutation_prevalence",
-                parameter_label="HER2 Kinase Domain Activating Mutation Prevalence",
-                parameter_value="3.0% of non-squamous NSCLC",
-                provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
-                source_citation="Stephens et al. Nature 2004; Arcila et al. Clin Cancer Res 2012; PMID:22156614",
-                methodology="Broad NGS genomic profiling cohorts across >10,000 lung adenocarcinoma specimens",
+                key="zongertinib_pfs_durability",
+                parameter_label="Observed Progression-Free Survival & Duration of Response",
+                parameter_value="1L Cohort 2 mPFS 14.4 mo, mDOR 15.2 mo (ORR 76%, n=74); 2L Cohort 1 mPFS 12.4 mo, mDOR 14.1 mo (ORR 71%, n=75)",
+                provenance=AssumptionProvenance.OBSERVED,
+                source_citation="Heymach et al. NEJM 2025 (PMID:40293180) & NEJM 2026 (PMID:41985129); Beamion LUNG-1 (NCT04886804)",
+                methodology="Central BICR Kaplan-Meier estimates at recommended 120 mg QD dose",
                 confidence=0.95,
             ),
             CommercialAssumptionRecord(
-                key="zongertinib_treatment_duration",
-                parameter_label="Median Duration of Therapy / PFS",
-                parameter_value="11.2 months treatment duration; 13.8 months mPFS (60 mg BID)",
-                provenance=AssumptionProvenance.OBSERVED,
-                source_citation="Wilding et al. Nature Cancer 2024; PMID:38718468 (Beamion LUNG-1 Phase 1b)",
-                methodology="Kaplan-Meier estimate of progression-free survival in pretreated HER2 TKD mutant cohort",
+                key="nsclc_incidence",
+                parameter_label="Annual NSCLC Incidence (US/EU5/JP)",
+                parameter_value="508,000 cases (est.)",
+                provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
+                source_citation="SEER / GLOBOCAN Registries",
+                methodology="Summed epidemiological NSCLC incidence across US (238k), EU5 (185k), and Japan (85k)",
                 confidence=0.90,
             ),
             CommercialAssumptionRecord(
-                key="monthly_wac_price",
-                parameter_label="Wholesale Acquisition Cost (Monthly)",
-                parameter_value="$21,500 / month",
-                provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
-                source_citation="CMS / SSR Health pricing analogs for Tukysa ($22.8k) and Tagrisso ($20.5k)",
-                methodology="Pricing benchmark aligned with premium approved targeted oral TKIs with CNS activity",
-                confidence=0.88,
+                key="pricing",
+                parameter_label="Realized Net Pricing & Gross-to-Net",
+                parameter_value="Unknown",
+                provenance=AssumptionProvenance.UNKNOWN,
+                source_citation="No audited Boehringer Ingelheim net pricing or GTN disclosure is ingested.",
+                methodology="Retained as Unknown rather than substituting modeled pricing assumptions.",
+                confidence=0.0,
             ),
             CommercialAssumptionRecord(
-                key="gross_to_net_discount",
-                parameter_label="Gross-to-Net Realized Pricing Discount",
-                parameter_value="18.0%",
-                provenance=AssumptionProvenance.ASSUMED,
-                source_citation="SEC Form 10-K filings of commercial oncology peers",
-                methodology="Standard industry blend of statutory rebates (Medicaid 23.1%, 340B, commercial co-pay)",
-                confidence=0.85,
+                key="revenue_projection",
+                parameter_label="Commercial Revenue Projection & Market Share",
+                parameter_value="Unknown",
+                provenance=AssumptionProvenance.UNKNOWN,
+                source_citation="Boehringer Ingelheim is privately held and no verified consensus revenue model is ingested.",
+                methodology="Not modeled until verified commercial sales or audited payer/share data are available.",
+                confidence=0.0,
             ),
         ]
 
@@ -380,39 +380,37 @@ class CommercialOpportunityEngine:
             metastatic_advanced_rate_pct=met_rate,
             total_metastatic_pool=tot_met,
             provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
-            source_citation="SEER Cancer Statistics Review 2024; Globocan 2024",
-            methodology="Annual new cases multiplied by fraction presenting with stage IV or developing metastatic recurrence",
+            source_citation="SEER / GLOBOCAN Registries",
+            methodology="Estimated NSCLC cases multiplied by advanced/metastatic presentation rate",
         )
 
         bio_eval = BiomarkerDefinedPopulationEvaluation(
-            biomarker_name="HER2 (ERBB2) Activating TKD Alterations (Exon 20 & Point Mutations)",
+            biomarker_name="HER2 (ERBB2) Activating TKD Mutations (Non-Squamous NSCLC)",
             biomarker_prevalence_pct=bio_prev,
             testing_penetration_rate_pct=testing_rate,
             target_eligible_patient_pool=eligible_patients,
             provenance=AssumptionProvenance.MODELED,
-            source_citation="Model derived from SEER incidence, Arcila et al. prevalence, and Flatiron NGS testing rates",
+            source_citation="Derived from SEER incidence & Arcila et al. (PMID:22156614)",
         )
 
         tx_eval = TreatmentDurationEvaluation(
-            median_pfs_months=13.8,
-            median_duration_of_treatment_months=11.2,
-            treatment_cycles_annual_equivalent=11.2,
-            compliance_persistence_rate_pct=89.0,
+            median_pfs_months=12.4,
+            median_duration_of_treatment_months=None,
+            treatment_cycles_annual_equivalent=None,
+            compliance_persistence_rate_pct=None,
             provenance=AssumptionProvenance.OBSERVED,
-            source_citation="Beamion LUNG-1 Phase 1a/1b Trial (NCT04886804); Nature Cancer 2024",
+            source_citation="Beamion LUNG-1 Cohort 1 (mPFS 12.4 mo, PMID:40293180) & Cohort 2 (mPFS 14.4 mo, PMID:41985129); NDA 219042",
         )
 
         soc_eval = StandardOfCareEvaluation(
             soc_regimen_name="Trastuzumab Deruxtecan (Enhertu / DS-8201a)",
-            soc_efficacy_benchmark="ORR 57.7%, median PFS 9.9 months (DESTINY-Lung02)",
+            soc_efficacy_benchmark="ORR 57.7%, mPFS 9.9 months (DESTINY-Lung02); chemo-IO in 1L prior to HERNEXEOS",
             soc_shortcomings=[
-                "Intravenous infusion requiring clinic visits every 3 weeks",
-                "Black-box warning for Interstitial Lung Disease (ILD ~10-15%, fatal in ~1-2%)",
-                "Limited active intracranial response rate in active CNS metastases (~25-30%)",
-                "Chemotherapy-like alopecia, nausea, and myelosuppression",
+                "Intravenous infusion every 3 weeks",
+                "Boxed warning for Interstitial Lung Disease / pneumonitis",
             ],
             soc_market_share_pct=72.0,
-            provenance=AssumptionProvenance.OBSERVED,
+            provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
             source_citation="FDA Drug Label Enhertu (BLA 761139); Goto et al. JCO 2023",
         )
 
@@ -420,119 +418,93 @@ class CommercialOpportunityEngine:
             unmet_need_score=86.0,
             unmet_need_tier=CommercialUnmetNeedTier.HIGH,
             drivers=[
-                "Lack of approved oral brain-penetrant options for patients with central nervous system metastases",
-                "High clinical need following progression on or intolerance to Trastuzumab Deruxtecan",
-                "Severe pulmonary risk (ILD) makes T-DXd contraindicated in patients with underlying lung fibrosis",
+                "Oral selective HER2 TKI option in 1L and previously treated HER2 TKD-mutant NSCLC",
+                "Active CNS metastases response (47% confirmed iORR by RANO-BM in Cohort 4, n=30)",
+                "Activity post-HER2 ADC (44% ORR FDA label / 48% NEJM Cohort 5)",
             ],
-            post_progression_prognosis="Patients failing 2L T-DXd have median overall survival <6 months on standard chemotherapy rechallenge.",
+            post_progression_prognosis="Standard chemotherapy post-T-DXd offers limited durability; confirmatory Phase 3 Beamion LUNG-2 (NCT06151574) ongoing.",
             provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
-            source_citation="NCCN NSCLC Guidelines v4.2024; ESMO Clinical Practice Guidelines",
+            source_citation="Heymach et al. NEJM 2025/2026 (PMID:40293180, PMID:41985129); NDA 219042",
         )
 
         comp_eval = CommercialCompetitiveDensityEvaluation(
-            density_score=65.0,
-            active_commercial_competitors_count=1,
+            density_score=62.0,
+            active_commercial_competitors_count=2,
             pipeline_competitors_count=2,
-            crowding_summary="Dominated in 2L by T-DXd; Bay 2927088 is the only credible investigational oral rival.",
+            crowding_summary="Competes with IV T-DXd (Enhertu) and Bayer sevabertinib (BAY 2927088) in HER2-mutant NSCLC.",
             provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
         )
 
         diff_eval = ClinicalDifferentiationEvaluation(
             differentiation_score=88.5,
             key_differentiators=[
-                ">59-fold selectivity over wild-type EGFR keeping Grade 3 diarrhea <3%",
-                "Confirmed ORR of 73.8% at recommended dose (60 mg BID)",
-                "Robust blood-brain barrier penetration with 41.2% intracranial ORR in active brain metastases",
-                "Convenient oral daily administration avoiding ADC infusion reactions and alopecia",
-                "Demonstrated clinical activity in patients with prior T-DXd exposure",
+                "Wild-type EGFR-sparing covalent HER2 selectivity (Wilding et al. Cancer Discov 2025; PMID:39248702)",
+                "120 mg QD oral dosing approved in both 1L (76% ORR) and previously treated (75% ORR FDA label) HER2-mutant NSCLC (NDA 219042)",
+                "47% confirmed intracranial ORR in active brain metastases (Cohort 4, n=30, PMID:41985129)",
+                "Low Grade >=3 diarrhea rate (2.8% in NDA 219042 N=177 safety set)",
             ],
-            commercial_moat="First-in-class wt-EGFR sparing oral TKI with robust intracranial brain penetration data.",
+            commercial_moat="FDA-approved oral wt-EGFR-sparing HER2 TKI with verified 1L/2L+ efficacy and human RANO-BM CNS activity.",
             provenance=AssumptionProvenance.OBSERVED,
         )
 
         line_eval = PotentialLineOfTherapyEvaluation(
-            initial_target_line="2L+ post-platinum doublet or post-T-DXd",
-            potential_expansion_line="1L Frontline monotherapy or chemo combination (Beamion LUNG-2)",
-            nccn_guideline_positioning_goal="Category 1 Preferred oral targeted therapy for HER2-mutant advanced NSCLC",
-            rationale="Initial registration in pretreated population secures rapid Breakthrough Therapy approval, while randomized Phase 3 challenges frontline chemo-IO.",
-            provenance=AssumptionProvenance.MODELED,
-        )
-
-        net_mo = 21500.0 * (1.0 - 0.18)  # $17,630 / month net
-        price_eval = PricingAnalogsEvaluation(
-            benchmark_drug_name="Tukysa (Tucatinib) / Tagrisso (Osimertinib)",
-            benchmark_modality="Small Molecule TKI",
-            monthly_wac_usd=21500.0,
-            annual_gross_treatment_cost_usd=258000.0,
-            gross_to_net_discount_pct=18.0,
-            net_realized_monthly_usd=net_mo,
-            provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
-            pricing_source="CMS Medicare Part D Pricing Database & SSR Health Net Pricing 2024",
+            initial_target_line="1L and previously treated HER2 TKD-mutant non-squamous NSCLC (NDA 219042)",
+            potential_expansion_line="Confirmatory 1L Phase 3 (Beamion LUNG-2, NCT06151574) & ER+/HER2-mutant breast cancer + fulvestrant (AGATHA, NCT07619066)",
+            nccn_guideline_positioning_goal="Preferred oral targeted therapy for HER2 TKD-mutant advanced NSCLC",
+            rationale="FDA accelerated approvals in both 2L+ (Aug 2025) and 1L (Feb 2026); AGATHA breast cancer trial not yet recruiting.",
+            provenance=AssumptionProvenance.OBSERVED,
         )
 
         pipe_eval = PipelineCrowdingEvaluation(
-            phase_3_threats_count=1,
-            fast_followers_count=1,
-            threat_assessment="T-DXd frontline trial (DESTINY-Lung04) and Bayer's Bay 2927088 (SOHO-01/02) represent key pipeline monitors.",
-            leapfrog_risk="Low-Moderate: Zongertinib leads Bay 2927088 in Phase 3 enrollment timeline.",
+            phase_3_threats_count=2,
+            fast_followers_count=2,
+            threat_assessment="Enhertu (DESTINY-Lung04) and Bayer sevabertinib (BAY 2927088 / SOHO-01) represent direct competition.",
+            leapfrog_risk="Low-Moderate: HERNEXEOS holds FDA 1L and 2L+ accelerated approvals with ongoing Phase 3 Beamion LUNG-2.",
             provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
         )
 
         expansions = [
             MarketExpansionScenario(
-                scenario_name="1L Frontline HER2-Mutant NSCLC (Beamion LUNG-2)",
+                scenario_name="1L Confirmatory Phase 3 HER2-Mutant NSCLC (Beamion LUNG-2, NCT06151574)",
                 target_indication="HER2-Mutant Advanced NSCLC",
-                target_line="1L Frontline",
-                incremental_patient_pool=4800,
-                timeline_years=3.0,
-                regulatory_pathway="Randomized Phase 3 superiority vs Pembrolizumab + Chemo",
-                peak_penetration_potential_pct=45.0,
-                estimated_incremental_revenue_usd=820000000.0,
-                provenance=AssumptionProvenance.MODELED,
+                target_line="1L Frontline vs SoC",
+                incremental_patient_pool=eligible_patients,
+                timeline_years=2.0,
+                regulatory_pathway="Confirmatory Phase 3 randomized trial (N=428 ACTUAL)",
+                peak_penetration_potential_pct=None,
+                estimated_incremental_revenue_usd=None,
+                provenance=AssumptionProvenance.OBSERVED,
             ),
             MarketExpansionScenario(
-                scenario_name="ER+/HER2-Mutant Breast Cancer Post-CDK4/6",
-                target_indication="Metastatic Breast Cancer (HER2-mut non-amplified)",
-                target_line="2L+ Post-CDK4/6 with Fulvestrant",
-                incremental_patient_pool=3600,
-                timeline_years=4.0,
-                regulatory_pathway="Phase 2 registration doublet trial",
-                peak_penetration_potential_pct=35.0,
-                estimated_incremental_revenue_usd=460000000.0,
-                provenance=AssumptionProvenance.MODELED,
+                scenario_name="ER+/HER2-Mutant Breast Cancer + Fulvestrant (AGATHA, NCT07619066)",
+                target_indication="ER+/HER2-Mutant Locally Advanced or Metastatic Breast Cancer",
+                target_line="Combination with Fulvestrant",
+                incremental_patient_pool=None,
+                timeline_years=None,
+                regulatory_pathway="Phase 1b/2 trial (NOT_YET_RECRUITING; PIK3CA co-mutation PFS unknown)",
+                peak_penetration_potential_pct=None,
+                estimated_incremental_revenue_usd=None,
+                provenance=AssumptionProvenance.UNKNOWN,
             ),
         ]
 
-        # Modeled Revenue:
-        # 2L+ Eligible: 6,873 patients. Peak share in 2L: 42.0% -> 2,886 patients.
-        # Annual Net Price: 17,630 * 12 = $211,560. Treatment Duration Fraction: 11.2 / 12 = 0.933
-        # Base Peak Sales = 2,886 * 0.933 * $211,560 = ~$570M in 2L US/EU5/JP alone.
-        # Adding frontline expansion ($820M) and breast ($460M) yields multi-blockbuster peak revenue.
-        base_peak_2l = int(6873 * 0.42 * (11.2 / 12.0) * (net_mo * 12.0))
-        rev_proj = ModeledRevenueProjections(
-            base_peak_share_pct=42.0,
-            base_peak_sales_usd=float(base_peak_2l + 820000000),  # ~$1.39B total peak
-            bull_peak_share_pct=55.0,
-            bull_peak_sales_usd=float(base_peak_2l * 1.35 + 1100000000),  # ~$1.87B
-            bear_peak_share_pct=25.0,
-            bear_peak_sales_usd=float(base_peak_2l * 0.60 + 400000000),   # ~$740M
-            projected_peak_year=2032,
-        )
-
         self._profiles["zongertinib"] = CommercialOpportunityProfile(
             asset_id="zongertinib",
-            asset_name="Zongertinib (BI 1810631)",
-            indication="HER2-Mutant Non-Small Cell Lung Cancer & Metastatic Breast Cancer",
-            target="HER2",
-            potential_line_of_therapy="2L+ post-platinum / post-ADC, expanding to 1L frontline",
-            commercial_opportunity_score=86.5,
+            asset_name="Zongertinib (Hernexeos / BI 1810631)",
+            indication=(
+                "Unresectable or metastatic non-squamous NSCLC with "
+                "HER2 (ERBB2) tyrosine kinase domain activating mutations"
+            ),
+            target="HER2 (ERBB2)",
+            potential_line_of_therapy="1L and previously treated HER2 TKD-mutant NSCLC (NDA 219042)",
+            commercial_opportunity_score=82.0,
             market_attractiveness_score=84.0,
             market_attractiveness_tier=MarketAttractivenessTier.HIGH,
-            competitive_pressure_score=54.0,
+            competitive_pressure_score=62.0,
             competitive_pressure_tier=CompetitivePressureTier.MODERATE,
             unmet_need_score=86.0,
             unmet_need_tier=CommercialUnmetNeedTier.HIGH,
-            commercial_confidence=0.88,
+            commercial_confidence=0.40,
             addressable_population=addr_eval,
             biomarker_defined_population=bio_eval,
             treatment_duration=tx_eval,
@@ -541,12 +513,17 @@ class CommercialOpportunityEngine:
             competitive_density=comp_eval,
             clinical_differentiation=diff_eval,
             potential_line_of_therapy_eval=line_eval,
-            pricing_analogs=price_eval,
+            pricing_analogs=None,
             pipeline_crowding=pipe_eval,
             market_expansion_opportunities=expansions,
-            modeled_revenue_projections=rev_proj,
+            modeled_revenue_projections=None,
             assumptions_audit=assumptions,
-            has_unknown_assumptions=False,
+            has_unknown_assumptions=True,
+            evidence_gaps=[
+                "Realized WAC/net pricing discount and proprietary revenue forecast are not ingested from Boehringer Ingelheim filings.",
+                "Confirmatory Phase 3 Beamion LUNG-2 (NCT06151574) overall survival and comparative PFS results are pending.",
+                "PIK3CA co-mutation PFS impact in ER+/HER2-mutant breast cancer with fulvestrant (AGATHA NCT07619066) is unknown.",
+            ],
         )
 
     # --------------------------------------------------------------------------
@@ -557,11 +534,11 @@ class CommercialOpportunityEngine:
         assumptions: List[CommercialAssumptionRecord] = [
             CommercialAssumptionRecord(
                 key="commercial_sales_audited",
-                parameter_label="Reported Global Net Sales",
-                parameter_value="$420M+ annual revenue (Seagen/Pfizer)",
+                parameter_label="Reported Global Net Sales (FY2024)",
+                parameter_value="~$480M FY2024 global net sales (Seagen/Pfizer; $400M IPR&D impairment Note 4)",
                 provenance=AssumptionProvenance.OBSERVED,
-                source_citation="Pfizer SEC Form 10-K 2023-2024",
-                methodology="Audited GAAP net product revenue",
+                source_citation="Pfizer SEC Form 10-K FY2024 (Item 7 & Note 4)",
+                methodology="Audited GAAP net product revenue and asset impairment disclosures",
                 confidence=0.98,
             ),
         ]
@@ -592,7 +569,7 @@ class CommercialOpportunityEngine:
             treatment_cycles_annual_equivalent=7.3,
             compliance_persistence_rate_pct=85.0,
             provenance=AssumptionProvenance.OBSERVED,
-            source_citation="HER2CLIMB Trial; Murthy et al. NEJM 2020",
+            source_citation="HER2CLIMB Trial (NCT02614794); Murthy et al. NEJM 2020 (PMID:31825569)",
         )
 
         soc = StandardOfCareEvaluation(
@@ -707,12 +684,12 @@ class CommercialOpportunityEngine:
         assumptions: List[CommercialAssumptionRecord] = [
             CommercialAssumptionRecord(
                 key="commercial_revenue_decline",
-                parameter_label="Audited Net Revenue",
-                parameter_value="~$180M-$200M annual revenue (declining trajectory)",
+                parameter_label="Audited Net Revenue (FY2024)",
+                parameter_value="$195.2M U.S. net product sales / $230.5M total revenue; Sandoz generic settlement entry Dec 2030",
                 provenance=AssumptionProvenance.OBSERVED,
-                source_citation="Puma Biotechnology Form 10-K 2023",
-                methodology="Reported product net revenue",
-                confidence=0.95,
+                source_citation="Puma Biotechnology Form 10-K FY2024; Dec 13, 2022 Sandoz settlement; NDA 208051",
+                methodology="Audited GAAP product net revenue and disclosed U.S. generic settlement entry date",
+                confidence=0.96,
             ),
         ]
 
@@ -742,7 +719,7 @@ class CommercialOpportunityEngine:
             treatment_cycles_annual_equivalent=5.0,
             compliance_persistence_rate_pct=62.0,  # Penalized due to diarrhea discontinuation
             provenance=AssumptionProvenance.OBSERVED,
-            source_citation="NALA Trial; Saura et al. JCO 2020",
+            source_citation="NALA Trial (NCT01808573); Saura et al. JCO 2020 (PMID:32678716)",
         )
 
         soc = StandardOfCareEvaluation(
@@ -854,11 +831,20 @@ class CommercialOpportunityEngine:
             CommercialAssumptionRecord(
                 key="regulatory_refusal",
                 parameter_label="FDA Regulatory Status",
-                parameter_value="Complete Response Letter / Negative ODAC Vote (9-1)",
+                parameter_value="Negative ODAC Vote (9-4, Sept 22, 2022) & FDA Complete Response Letter (Nov 25, 2022); ZENITH20 Terminated",
                 provenance=AssumptionProvenance.OBSERVED,
-                source_citation="FDA ODAC Briefing Document September 2022",
-                methodology="Regulatory rejection on safety and marginal durability",
+                source_citation="FDA ODAC Vote 9-4 (Sept 22, 2022); Spectrum CRL Announcement (Nov 25, 2022); NCT03318939",
+                methodology="Audited regulatory rejection due to unfavorable risk-benefit profile and insufficient confirmatory trial planning",
                 confidence=0.99,
+            ),
+            CommercialAssumptionRecord(
+                key="zenith20_tolerability",
+                parameter_label="ZENITH20 Cohort 2 Tolerability & Dose Modifications",
+                parameter_value="76.7% dose reductions; 13.3% permanent discontinuation due to TRAEs (N=90, 16 mg QD)",
+                provenance=AssumptionProvenance.OBSERVED,
+                source_citation="Le et al. J Clin Oncol 2022 (PMID:34843401); NCT03318939",
+                methodology="Observed Phase 2 multi-cohort trial safety and dosing outcomes",
+                confidence=0.98,
             ),
         ]
 
@@ -884,51 +870,51 @@ class CommercialOpportunityEngine:
 
         tx = TreatmentDurationEvaluation(
             median_pfs_months=5.5,
-            median_duration_of_treatment_months=4.2,
-            treatment_cycles_annual_equivalent=4.2,
-            compliance_persistence_rate_pct=32.0,  # Severe discontinuation >68%
+            median_duration_of_treatment_months=None,
+            treatment_cycles_annual_equivalent=None,
+            compliance_persistence_rate_pct=None,
             provenance=AssumptionProvenance.OBSERVED,
-            source_citation="ZENITH20 Phase 2 Study; Le et al. JCO 2022",
+            source_citation="ZENITH20 Phase 2 Study (NCT03318939); Le et al. JCO 2022 (PMID:34843401) — 76.7% dose reduction rate",
         )
 
         soc = StandardOfCareEvaluation(
-            soc_regimen_name="Trastuzumab Deruxtecan (Enhertu)",
-            soc_efficacy_benchmark="ORR 57.7%, mPFS 9.9 mo (DESTINY-Lung02)",
-            soc_shortcomings=["Superseded Poziotinib completely in exon 20 lung cancer"],
+            soc_regimen_name="Trastuzumab Deruxtecan (Enhertu) & Zongertinib (Hernexeos)",
+            soc_efficacy_benchmark="DESTINY-Lung02 ORR 57.7%, mPFS 9.9 mo; HERNEXEOS NDA 219042 1L/2L+ ORR 75-76%",
+            soc_shortcomings=["Approved mutant-selective and ADC therapies superseded poziotinib after its 2022 CRL"],
             soc_market_share_pct=85.0,
             provenance=AssumptionProvenance.OBSERVED,
-            source_citation="FDA Enhertu accelerated approval in HER2-mutant NSCLC",
+            source_citation="FDA Drug Labels Enhertu (BLA 761139) & Hernexeos (NDA 219042)",
         )
 
         unmet = UnmetNeedEvaluation(
             unmet_need_score=20.0,
             unmet_need_tier=CommercialUnmetNeedTier.LOW,
-            drivers=["Market now served by approved T-DXd and mutant-selective TKIs"],
-            post_progression_prognosis="Superseded by alternative investigational TKIs.",
+            drivers=["Market now served by approved T-DXd and wt-EGFR-sparing mutant-selective TKIs (zongertinib)"],
+            post_progression_prognosis="Program terminated after FDA CRL (Nov 2022) and strategic business decision (NCT03318939).",
             provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
-            source_citation="Clinical guidelines",
+            source_citation="Clinical guidelines & ClinicalTrials.gov NCT03318939",
         )
 
         comp = CommercialCompetitiveDensityEvaluation(
             density_score=60.0,
-            active_commercial_competitors_count=1,
-            pipeline_competitors_count=2,
-            crowding_summary="High regulatory hurdle following FDA CRL.",
+            active_commercial_competitors_count=2,
+            pipeline_competitors_count=1,
+            crowding_summary="High regulatory hurdle following FDA CRL and approvals of T-DXd and zongertinib.",
             provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
         )
 
         diff = ClinicalDifferentiationEvaluation(
             differentiation_score=24.0,
-            key_differentiators=["Steric compact quinazoline core"],
-            commercial_moat="None (obsolete due to lack of EGFR selectivity and severe toxicity).",
+            key_differentiators=["Compact quinazoline pan-HER inhibitor without wt-EGFR selectivity"],
+            commercial_moat="None (terminated development in U.S. NSCLC after Nov 2022 FDA CRL).",
             provenance=AssumptionProvenance.OBSERVED,
         )
 
         line = PotentialLineOfTherapyEvaluation(
             initial_target_line="Deprioritized / Terminated",
-            potential_expansion_line="None",
+            potential_expansion_line="None (rights returned to Hanmi Pharmaceutical after Spectrum deprioritization)",
             nccn_guideline_positioning_goal="Not recommended",
-            rationale="Program deprioritized following FDA CRL.",
+            rationale="Program terminated following 9-4 ODAC vote and Nov 25, 2022 FDA CRL.",
             provenance=AssumptionProvenance.OBSERVED,
         )
 
@@ -940,22 +926,22 @@ class CommercialOpportunityEngine:
             gross_to_net_discount_pct=25.0,
             net_realized_monthly_usd=11250.0,
             provenance=AssumptionProvenance.ASSUMED,
-            pricing_source="Theoretical baseline",
+            pricing_source="Theoretical baseline (never commercialized)",
         )
 
         pipe = PipelineCrowdingEvaluation(
             phase_3_threats_count=2,
-            fast_followers_count=2,
-            threat_assessment="Completely eclipsed by Zongertinib, Bay 2927088, and T-DXd.",
-            leapfrog_risk="Critical: program commercially inactive.",
+            fast_followers_count=1,
+            threat_assessment="Commercially displaced by approved T-DXd (Enhertu), zongertinib (Hernexeos), and Bayer sevabertinib.",
+            leapfrog_risk="Critical: program terminated in NSCLC (NCT03318939).",
             provenance=AssumptionProvenance.EXTERNALLY_SOURCED,
         )
 
         rev_proj = ModeledRevenueProjections(
             base_peak_share_pct=0.0,
             base_peak_sales_usd=0.0,
-            bull_peak_share_pct=2.0,
-            bull_peak_sales_usd=15000000.0,
+            bull_peak_share_pct=0.0,
+            bull_peak_sales_usd=0.0,
             bear_peak_share_pct=0.0,
             bear_peak_sales_usd=0.0,
             projected_peak_year=2022,

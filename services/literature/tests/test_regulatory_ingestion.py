@@ -77,6 +77,21 @@ def test_fda_adapter_normalizes_authoritative_submission_and_preserves_snapshot(
     assert len(record["content_hash"]) == 64
 
 
+def test_fda_supplemental_approval_is_not_classified_as_initial_approval():
+    connector = FDARegulatoryConnector({"requests_per_second": 0})
+    application = _application(submissions=[{
+        "submission_type": "SUPPL",
+        "submission_number": "12",
+        "submission_status": "AP",
+        "submission_status_date": "20240115",
+    }])
+    with patch.object(connector, "_request_page", return_value=_response(_page([application], 1))):
+        records, _ = connector.fetch_page("application_number:NDA021248", page_size=2)
+    assert records[0]["metadata"]["event_type"] == "regulatory_submission"
+    assert records[0]["metadata"]["event_status"] == "AP"
+    assert records[0]["metadata"]["submission_type"] == "SUPPL"
+
+
 def test_fda_adapter_paginates_and_isolates_malformed_submissions():
     connector = FDARegulatoryConnector({"requests_per_second": 0})
     application = _application(submissions=[

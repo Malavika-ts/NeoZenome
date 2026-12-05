@@ -257,11 +257,12 @@ class CompetitiveIntelligenceProfile(BaseModel):
     stage: str
     cohorts: CompetitorCohortBreakdown
     head_to_head_comparisons: List[HeadToHeadComparison] = Field(default_factory=list)
-    competitive_density: CompetitiveDensityEvaluation
-    differentiation: DifferentiationEvaluation
-    competitive_risk: CompetitiveRiskEvaluation
+    competitive_density: Optional[CompetitiveDensityEvaluation] = None
+    differentiation: Optional[DifferentiationEvaluation] = None
+    competitive_risk: Optional[CompetitiveRiskEvaluation] = None
     white_space_opportunities: List[WhiteSpaceOpportunityRecord] = Field(default_factory=list)
     evidence_citations: List[str] = Field(default_factory=list)
+    evidence_gaps: List[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 

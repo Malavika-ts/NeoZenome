@@ -65,6 +65,57 @@ def test_discover_returns_parsed_intent_candidates_and_derived_scores() -> None:
     )
 
 
+def test_discover_prioritizes_an_asset_explicitly_named_in_query() -> None:
+    for asset_name in ("zongertinib", "poziotinib"):
+        response = client.post(
+            "/api/discover",
+            json={"query": f"{asset_name} HER2-mutant NSCLC"},
+        )
+
+        assert response.status_code == 200, response.text
+        candidates = response.json()["candidates"]
+        assert candidates[0]["asset_id"] == asset_name
+        assert "Asset name explicitly mentioned in query" in candidates[0]["reasons"]
+        assert candidates[0]["ranking"] == 1
+        assert candidates[0]["evidence_status"] == "AVAILABLE"
+        if asset_name == "poziotinib":
+            poz_ev = candidates[0]["evidence"]
+            assert len(poz_ev) == 6
+            assert sum(1 for item in poz_ev if item["source_citation"].startswith("[SUPPORTING]")) == 4
+            assert sum(1 for item in poz_ev if item["source_citation"].startswith("[CONTRADICTING]")) == 2
+
+
+def test_clinical_evidence_filter_requires_a_catalogued_trial_source() -> None:
+    natural_language = client.post(
+        "/api/discover",
+        json={"query": "HER2 assets with clinical evidence"},
+    )
+    explicit = client.post(
+        "/api/discover",
+        json={
+            "query": "HER2 assets",
+            "filters": {"clinical_evidence": True},
+        },
+    )
+
+    for response in (natural_language, explicit):
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert any(
+            filter_item["field"] == "clinical_evidence"
+            and filter_item["value"] is True
+            for filter_item in result["filters"]
+        )
+        assert result["candidates"]
+        assert all(
+            any(
+                evidence["evidence_type"] == "clinical_trial"
+                for evidence in candidate["evidence"]
+            )
+            for candidate in result["candidates"]
+        )
+
+
 def test_explicit_filters_are_applied_and_response_is_deterministic() -> None:
     payload = {
         "query": "HER2 assets",
@@ -77,10 +128,7 @@ def test_explicit_filters_are_applied_and_response_is_deterministic() -> None:
     first_candidates = first.json()["candidates"]
     second_candidates = second.json()["candidates"]
     assert first_candidates == second_candidates
-    assert first_candidates
-    assert {
-        candidate["asset_id"] for candidate in first_candidates
-    } <= {"zongertinib", "poziotinib"}
+    assert first_candidates == []
     assert any(
         filter_item["field"] == "stage"
         for filter_item in first.json()["filters"]
@@ -141,6 +189,7 @@ def test_missing_candidate_evidence_remains_unknown() -> None:
                         semantic_similarity=0.25,
                         match_reasons=["Semantic query relevance match"],
                         evidence=[],
+                        attributes={},
                         unknowns=[],
                     )
                 ]

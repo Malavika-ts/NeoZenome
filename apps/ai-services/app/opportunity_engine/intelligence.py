@@ -23,6 +23,8 @@ class IntelligenceValueStatus(StrEnum):
     UNKNOWN = "UNKNOWN"
     UNAVAILABLE = "UNAVAILABLE"
     INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    NOT_YET_INGESTED = "NOT_YET_INGESTED"
 
 
 class IntelligenceEvidence(BaseModel):

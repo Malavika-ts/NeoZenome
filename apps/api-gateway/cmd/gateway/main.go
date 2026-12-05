@@ -14,6 +14,10 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
 	cfg := config.Load()
+	if err := cfg.Validate(); err != nil {
+		slog.Error("invalid api-gateway configuration", "error", err)
+		os.Exit(1)
+	}
 	router := gateway.NewRouter(cfg)
 
 	srv := &http.Server{

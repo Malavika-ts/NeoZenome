@@ -35,6 +35,7 @@ _SUPPORTED_FILTERS = {
     "indication",
     "stage",
     "cns_active",
+    "clinical_evidence",
     "company",
     "owner",
 }
@@ -140,6 +141,7 @@ class DiscoverCandidate(BaseModel):
     reasons: list[str] = Field(default_factory=list)
     evidence: list[DiscoverEvidence] = Field(default_factory=list)
     evidence_status: Literal["AVAILABLE", "UNKNOWN"]
+    attributes: dict[str, str] = Field(default_factory=dict)
     unknowns: list[str] = Field(default_factory=list)
 
 
@@ -312,7 +314,16 @@ def _filters_from_search_constraints(
             field
             for field, value in values.items()
             if value not in (None, [])
-            and field not in {"target", "disease", "indication", "stage", "cns_requirement", "ownership"}
+            and field
+            not in {
+                "target",
+                "disease",
+                "indication",
+                "stage",
+                "cns_requirement",
+                "clinical_evidence",
+                "ownership",
+            }
         ]
         if unsupported_explicit:
             raise HTTPException(
@@ -408,11 +419,28 @@ def _search_candidates(
         if item.semantic_similarity and item.semantic_similarity > 0
         or any(reason != "Semantic query relevance match" for reason in item.match_reasons)
     ]
+    normalized_query = " ".join(re.findall(r"\w+", query.lower()))
+
+    def explicitly_named(title: str) -> bool:
+        normalized_title = " ".join(re.findall(r"\w+", title.lower()))
+        return bool(normalized_title) and (
+            f" {normalized_title} " in f" {normalized_query} "
+        )
+
+    matched.sort(
+        key=lambda item: (
+            not explicitly_named(item.title),
+            -item.score,
+        )
+    )
     candidates: list[DiscoverCandidate] = []
     for ranking, item in enumerate(matched, start=1):
         unknowns = list(item.unknowns)
         if not item.evidence:
             unknowns.append("Supporting evidence is unavailable for this candidate.")
+        reasons = list(item.match_reasons)
+        if explicitly_named(item.title):
+            reasons.append("Asset name explicitly mentioned in query")
         candidates.append(
             DiscoverCandidate(
                 asset_id=item.id,
@@ -428,7 +456,7 @@ def _search_candidates(
                 ),
                 confidence=None,
                 confidence_status="UNKNOWN_UNCALIBRATED",
-                reasons=item.match_reasons,
+                reasons=reasons,
                 evidence=[
                     DiscoverEvidence(
                         evidence_id=evidence.evidence_id,
@@ -439,6 +467,11 @@ def _search_candidates(
                     for evidence in item.evidence
                 ],
                 evidence_status="AVAILABLE" if item.evidence else "UNKNOWN",
+                attributes={
+                    key: str(value)
+                    for key, value in item.attributes.items()
+                    if value is not None and str(value).strip()
+                },
                 unknowns=unknowns,
             )
         )

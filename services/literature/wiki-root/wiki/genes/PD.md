@@ -1,17 +1,17 @@
 # Concept: PD
 - **Category**: genes
 - **Entity ID**: 0c0dbe66-bf0e-54ca-b991-c94fac34ff6c
-- **Version**: 7
-- **Last Updated**: 2026-10-04T11:40:03.055081+00:00
-- **Source**: pubmed (PMID:42612711)
+- **Version**: 8
+- **Last Updated**: 2026-11-29T10:13:45.702625+00:00
+- **Source**: pubmed (PMID:42710145)
 
 ## Primary Summary
-FcBP-HFQ lipid-mediated trastuzumab modification of mRNA-loaded lipid nanoparticles enhances delivery to HER2-expressing cancer cells.. Lipid nanoparticles (LNPs) have emerged as a key delivery platform for mRNA therapeutics, as demonstrated by the clinical success of mRNA vaccines against SARS-CoV-2. LNPs are now being investigated for various applications, such as cancer immunotherapy and the treatment of genetic disorders.
+Construction of efficacy prediction model for T-DXd treatment of HER2-positive and HER2-low expression breast cancer based on hematological indicators: A real-world study.. BACKGROUND: This study explores hematological changes during trastuzumab deruxtecan (T-DXd) treatment in HER2-positive and HER2-low breast cancer patients, aiming to develop an efficacy prediction model for personalized clinical decisions. MATERIALS: A retrospective analysis of 114 patients treated with T-DXd at Beijing Chaoyang District Sanhuan Cancer Hospital (March 2023-December 2024) was conducted.
 
 ## Literature Evidence
-- **Title**: FcBP-HFQ lipid-mediated trastuzumab modification of mRNA-loaded lipid nanoparticles enhances delivery to HER2-expressing cancer cells.
-- **DOI**: 10.1016/j.ejps.2026.107645
-- **URL**: https://pubmed.ncbi.nlm.nih.gov/42612711/
+- **Title**: Construction of efficacy prediction model for T-DXd treatment of HER2-positive and HER2-low expression breast cancer based on hematological indicators: A real-world study.
+- **DOI**: 10.1016/j.compbiolchem.2026.109391
+- **URL**: https://pubmed.ncbi.nlm.nih.gov/42710145/
 
 ## Relationships
 No relationships recorded.

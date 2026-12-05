@@ -7,13 +7,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Row Level Security is scaffolded here rather than enforced end-to-end:
-// app_current_tenant() falls back to NULL (allow all rows) until a caller
-// actually runs "SET LOCAL app.tenant_id = '<uuid>'" per request, so this
-// is safe to enable ahead of that wiring — see packages/tenancy and
-// README.md "Row Level Security". FORCE (not just ENABLE) is required
-// because the connecting role owns the table, and table owners bypass
-// RLS unless forced.
+// FORCE is required because the connecting role owns the table, and table
+// owners bypass RLS unless forced. Missing tenant context must deny access.
 const schema = `
 CREATE TABLE IF NOT EXISTS users (
 	id UUID PRIMARY KEY,
@@ -31,7 +26,7 @@ CREATE TABLE IF NOT EXISTS users (
 -- pg_proc even though OR REPLACE is used (a well-known Postgres race).
 DO $migrate$
 BEGIN
-	CREATE OR REPLACE FUNCTION app_current_tenant() RETURNS uuid AS $func$
+	CREATE OR REPLACE FUNCTION app_current_store_tenant() RETURNS uuid AS $func$
 		SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid
 	$func$ LANGUAGE sql STABLE;
 EXCEPTION WHEN duplicate_function OR unique_violation THEN
@@ -42,15 +37,10 @@ $migrate$;
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users FORCE ROW LEVEL SECURITY;
 
-DO $$
-BEGIN
-	IF NOT EXISTS (
-		SELECT 1 FROM pg_policies WHERE tablename = 'users' AND policyname = 'users_tenant_isolation'
-	) THEN
-		CREATE POLICY users_tenant_isolation ON users
-			USING (app_current_tenant() IS NULL OR organization_id = app_current_tenant());
-	END IF;
-END $$;
+DROP POLICY IF EXISTS users_tenant_isolation ON users;
+CREATE POLICY users_tenant_isolation ON users
+	USING (app_current_store_tenant() IS NOT NULL AND organization_id = app_current_store_tenant())
+	WITH CHECK (app_current_store_tenant() IS NOT NULL AND organization_id = app_current_store_tenant());
 `
 
 type Postgres struct {

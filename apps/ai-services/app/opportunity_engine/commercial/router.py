@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query, status
 
 from .engine import CommercialOpportunityEngine
@@ -74,8 +74,8 @@ def get_asset_commercial_assumptions(asset_id: str) -> List[CommercialAssumption
     return profile.assumptions_audit
 
 
-@router.get("/asset/{asset_id}/projections", response_model=ModeledRevenueProjections)
-def get_asset_revenue_projections(asset_id: str) -> ModeledRevenueProjections:
+@router.get("/asset/{asset_id}/projections", response_model=Optional[ModeledRevenueProjections])
+def get_asset_revenue_projections(asset_id: str) -> Optional[ModeledRevenueProjections]:
     """
     Returns deterministic modeled revenue projections (Base, Bull, Bear) with explicit formula lineage.
     """

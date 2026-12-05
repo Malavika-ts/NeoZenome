@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -40,6 +41,16 @@ func TestEnsureIndexPreservesExistingMappings(t *testing.T) {
 		case r.Method == http.MethodGet && r.URL.Path == "/documents/_mapping":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"documents":{"mappings":{"properties":{"tenant_id":{"type":"keyword"}}}}}`))
+		case r.Method == http.MethodPut && r.URL.Path == "/documents/_settings":
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(body) != `{"index":{"number_of_replicas":1}}` {
+				t.Errorf("unexpected settings update: %s", body)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"acknowledged":true}`))
 		default:
 			t.Errorf("unexpected OpenSearch request: %s %s", r.Method, r.URL.Path)
 			http.Error(w, "unexpected request", http.StatusInternalServerError)
@@ -53,6 +64,37 @@ func TestEnsureIndexPreservesExistingMappings(t *testing.T) {
 	}
 	if err := client.EnsureIndex(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestEnsureIndexRefusesToDeleteIncompatibleIndex(t *testing.T) {
+	requests := []string{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		switch {
+		case r.Method == http.MethodHead:
+			w.WriteHeader(http.StatusOK)
+		case r.Method == http.MethodGet && r.URL.Path == "/documents/_mapping":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"documents":{"mappings":{"properties":{"tenant_id":{"type":"text"}}}}}`))
+		default:
+			http.Error(w, "unexpected request", http.StatusInternalServerError)
+		}
+	}))
+	defer server.Close()
+
+	client, err := NewClient(server.URL, "", "", "documents")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = client.EnsureIndex(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "refusing destructive recreation") {
+		t.Fatalf("expected a safe compatibility error, got %v", err)
+	}
+	for _, request := range requests {
+		if strings.HasPrefix(request, "DELETE ") || strings.HasPrefix(request, "PUT ") {
+			t.Fatalf("EnsureIndex performed a mutating request on incompatible index: %s", request)
+		}
 	}
 }
 

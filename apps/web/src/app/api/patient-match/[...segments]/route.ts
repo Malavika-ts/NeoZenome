@@ -22,10 +22,18 @@ export async function GET(
 
   const incomingUrl = new URL(request.url);
   const cutoff = incomingUrl.searchParams.get("cutoff");
-  const query = cutoff ? `?cutoff=${encodeURIComponent(cutoff)}` : "";
+  const backendRequestUrl = new URL(request.url);
+  backendRequestUrl.search = "";
+  if (cutoff) {
+    backendRequestUrl.searchParams.set("prediction_cutoff", cutoff);
+  }
+  const backendRequest = new Request(backendRequestUrl, {
+    method: request.method,
+    headers: request.headers,
+  });
   return proxyAiServicesRequest(
-    request,
-    `/api/assets/${encodeURIComponent(assetId)}/patients${query}`,
+    backendRequest,
+    `/api/v1/patient-match/intelligence/${encodeURIComponent(assetId)}`,
     "GET",
   );
 }

@@ -41,17 +41,29 @@ async def lifespan(_: FastAPI):
     
     # Automatically create uniqueness constraints and range indexes
     logger.info("Creating uniqueness constraints and indexes...")
-    try:
-        async with neo4j_manager.get_session() as session:
-            await session.execute_write(queries.create_constraints_and_indexes)
-        logger.info("Database constraints and indexes initialized successfully.")
-    except Exception as e:
-        logger.error(f"Failed to initialize database constraints and indexes: {str(e)}", exc_info=True)
+    for attempt in range(1, 7):
+        try:
+            async with neo4j_manager.get_session() as session:
+                await session.execute_write(queries.create_constraints_and_indexes)
+            logger.info("Database constraints and indexes initialized successfully.")
+            break
+        except Exception as e:
+            if attempt < 6:
+                logger.warning(f"Neo4j constraint initialization attempt {attempt}/6 failed; retrying: {e}")
+                await asyncio.sleep(min(attempt * 2, 10))
+            else:
+                logger.error(f"Failed to initialize database constraints and indexes: {str(e)}", exc_info=True)
 
-    try:
-        await canonical_store.initialize(settings.database_url)
-    except Exception:
-        logger.exception("Canonical PostgreSQL store is unavailable; canonical routes will return 503")
+    for attempt in range(1, 7):
+        try:
+            await canonical_store.initialize(settings.database_url)
+            break
+        except Exception:
+            if attempt < 6:
+                logger.warning(f"Canonical PostgreSQL store initialization attempt {attempt}/6 failed; retrying...")
+                await asyncio.sleep(min(attempt * 1.5, 5))
+            else:
+                logger.exception("Canonical PostgreSQL store is unavailable; canonical routes will return 503")
 
     projection_task = asyncio.create_task(_canonical_projection_loop())
     try:

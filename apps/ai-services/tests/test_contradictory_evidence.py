@@ -210,35 +210,17 @@ def test_explanation_synthesis(dummy_source_a, dummy_source_b):
     assert "P-gp/BCRP efflux" in explanation
 
 
-def test_evidence_service_bootstrap_contradictions():
-    """EvidenceService bootstraps realistic clinical contradictions for Zongertinib."""
+def test_evidence_service_does_not_bootstrap_unverified_contradictions():
+    """Default evidence service does not invent contradictory clinical observations."""
     service = EvidenceService()
     zong_id = UUID("33333333-3333-3333-3333-333333333333")
 
     contradictions = service.get_asset_contradictions(zong_id)
-    assert len(contradictions) >= 2
-
-    # Check CNS Discrepancy Record
-    cns_records = [c for c in contradictions if c.category == DisagreementCategory.CNS_PENETRATION_DISCREPANCY]
-    assert len(cns_records) == 1
-    cns_rec = cns_records[0]
-    assert cns_rec.claim_a.polarity == EvidencePolarity.SUPPORTING
-    assert cns_rec.claim_b.polarity == EvidencePolarity.CONTRADICTORY
-    assert cns_rec.claim_a.study_design == StudyDesignType.IN_VIVO_ANIMAL_DISEASE_MODEL
-    assert cns_rec.claim_b.study_design == StudyDesignType.PHASE_1_2_SINGLE_ARM
-    assert cns_rec.silent_selection_prevented is True
-
-    # Check Safety Discrepancy Record
-    safety_records = [c for c in contradictions if c.category == DisagreementCategory.SAFETY_TOXICITY_CONFLICT]
-    assert len(safety_records) == 1
-    safety_rec = safety_records[0]
-    assert safety_rec.claim_a.study_design == StudyDesignType.BIOCHEMICAL_KINASE_ASSAY
-    assert safety_rec.claim_b.study_design == StudyDesignType.PHASE_1_2_SINGLE_ARM
-    assert safety_rec.quality_delta == 4.0
+    assert contradictions == []
 
     # Check Contradiction Report
     report = service.get_asset_contradiction_report(zong_id, asset_name="Zongertinib")
-    assert report.total_contradictions >= 2
+    assert report.total_contradictions == 0
     assert report.asset_name == "Zongertinib"
     assert "Zero-Silent-Selection Guarantee" in report.epistemic_disclaimer
 
@@ -251,27 +233,13 @@ def test_api_contradiction_endpoints(test_client):
     data = resp.json()
     assert data["asset_id"] == "zongertinib"
     assert data["silent_selection_prevented"] is True
-    assert data["total_contradictions"] >= 2
-
-    first_item = data["contradictions"][0]
-    assert "claim_a" in first_item
-    assert "claim_b" in first_item
-    assert "possible_explanation" in first_item
-    assert "epistemic_warning" in first_item
-    assert "quality_delta" in first_item
-    assert "confidence_delta" in first_item
-
-    # Verify Claim A & Claim B contain source and study design
-    assert first_item["claim_a"]["polarity"] in ["SUPPORTING", "CONTRADICTORY", "NEUTRAL", "UNKNOWN"]
-    assert first_item["claim_b"]["polarity"] in ["SUPPORTING", "CONTRADICTORY", "NEUTRAL", "UNKNOWN"]
-    assert "study_design" in first_item["claim_a"]
-    assert "quality" in first_item["claim_a"]
-    assert "confidence" in first_item["claim_a"]
+    assert data["total_contradictions"] == 0
+    assert data["contradictions"] == []
 
     # 2. Contradiction report endpoint
     report_resp = test_client.get("/api/v1/decision/assets/zongertinib/evidence/contradiction-report")
     assert report_resp.status_code == 200
     report_data = report_resp.json()
     assert report_data["asset_name"] == "Zongertinib"
-    assert report_data["total_contradictions"] >= 2
+    assert report_data["total_contradictions"] == 0
     assert "epistemic_disclaimer" in report_data

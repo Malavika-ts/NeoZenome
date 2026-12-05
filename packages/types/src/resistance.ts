@@ -22,6 +22,7 @@ export const ResistanceClassificationSchema = z.enum([
 export type ResistanceClassification = z.infer<typeof ResistanceClassificationSchema>;
 
 export const ResistanceRiskTierSchema = z.enum([
+  "INSUFFICIENT_EVIDENCE",
   "VERY_HIGH",
   "HIGH",
   "MODERATE",
@@ -68,13 +69,13 @@ export type EscapeMechanism = z.infer<typeof EscapeMechanismSchema>;
 export const ResistanceRiskProfileSchema = z.object({
   asset_id: z.string(),
   asset_name: z.string(),
-  overall_risk_score: z.number().min(0).max(100),
+  overall_risk_score: z.number().min(0).max(100).nullable(),
   risk_tier: ResistanceRiskTierSchema,
   primary_vulnerability: z.string(),
   top_escape_mechanisms: z.array(EscapeMechanismSchema),
   mechanisms_by_category: z.record(z.string(), z.array(EscapeMechanismSchema)).default({}),
   evidence_summary: z.string(),
-  overall_confidence: z.number().min(0).max(1),
+  overall_confidence: z.number().min(0).max(1).nullable(),
   recommended_interventions: z.array(PotentialInterventionSchema).default([]),
   epistemic_audit: z.record(z.string(), z.any()).default({}),
   disclaimer: z.string(),

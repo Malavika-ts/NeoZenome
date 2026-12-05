@@ -45,17 +45,25 @@ export async function GET(
 
   const incomingUrl = new URL(request.url);
   const allowedParams = endpoint === "history" ? ["as_of"] : ["cutoff"];
-  const query = new URLSearchParams();
+  const backendRequestUrl = new URL(request.url);
+  backendRequestUrl.search = "";
   for (const key of allowedParams) {
     const value = incomingUrl.searchParams.get(key);
-    if (value) query.set(key, value);
+    if (value) backendRequestUrl.searchParams.set(key, value);
   }
+  const backendRequest = new Request(backendRequestUrl, {
+    method: request.method,
+    headers: request.headers,
+  });
   const suffix =
     endpoint ? `/${endpoint}${rest.length ? `/${rest.join("/")}` : ""}` : "";
-  const search = query.size > 0 ? `?${query.toString()}` : "";
+  const backendPath =
+    endpoint === "provenance" && rest[0] === "graph"
+      ? `/api/v1/decision/assets/${encodeURIComponent(assetId)}/provenance/graph`
+      : `/api/assets/${encodeURIComponent(assetId)}${suffix}`;
   return proxyAiServicesRequest(
-    request,
-    `/api/assets/${encodeURIComponent(assetId)}${suffix}${search}`,
+    backendRequest,
+    backendPath,
     "GET",
   );
 }

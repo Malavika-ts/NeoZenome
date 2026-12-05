@@ -84,73 +84,73 @@ func (c *Client) EnsureIndex(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if exists != nil && exists.Body != nil {
+		defer exists.Body.Close()
+	}
 	if exists.StatusCode == 200 {
 		compatible, err := c.indexHasCompatibleKeywordMappings(ctx)
 		if err != nil {
 			return err
 		}
-		if compatible {
-			return nil
+		if !compatible {
+			return fmt.Errorf(
+				"existing OpenSearch index %q has incompatible mappings; refusing destructive recreation",
+				c.index,
+			)
 		}
-		deleteReq := opensearchapi.IndicesDeleteRequest{Index: []string{c.index}}
-		deleteRes, err := deleteReq.Do(ctx, c.os)
-		if err != nil {
-			return fmt.Errorf("delete legacy index mapping for recreation: %w", err)
-		}
-		if deleteRes != nil && deleteRes.Body != nil {
-			deleteRes.Body.Close()
-		}
-		if deleteRes != nil && deleteRes.IsError() && deleteRes.StatusCode != http.StatusNotFound {
-			return fmt.Errorf("delete legacy index mapping error: %s", deleteRes.String())
-		}
+		return c.updateReplicaCount(ctx)
 	}
+	if exists.StatusCode != http.StatusNotFound {
+		return fmt.Errorf("check OpenSearch index %q: unexpected status %d", c.index, exists.StatusCode)
+	}
+
 	mappingJSON := fmt.Sprintf(`{
-		"settings": {
-			"index": {
-				"number_of_shards": "%d",
-				"number_of_replicas": "%d",
-				"refresh_interval": "30s",
-				"knn": true
-			}
-		},
-		"mappings": {
-			"properties": {
-				"id": {"type": "keyword"},
-				"canonical_id": {"type": "keyword"},
-				"document_id": {"type": "keyword"},
-				"entity_type": {"type": "keyword"},
-				"title": {"type": "text", "similarity": "BM25"},
-				"content": {"type": "text", "similarity": "BM25"},
-				"source": {"type": "keyword"},
-				"aliases": {"type": "keyword"},
-				"identifiers": {"type": "keyword"},
-				"tenant_id": {"type": "keyword"},
-				"workspace_id": {"type": "keyword"},
-				"projection_version": {"type": "long"},
-				"projection_key": {"type": "keyword"},
-				"knowledge_available_at": {"type": "date"},
-				"superseded_at": {"type": "date"},
-				"source_record_id": {"type": "keyword"},
-				"source_url": {"type": "keyword"},
-				"published_at": {"type": "keyword"},
-				"metadata": {"type": "flat_object"},
-				"citations": {"type": "integer"},
-				"embedding": {
-					"type": "knn_vector",
-					"dimension": 768,
-					"method": {
-						"name": "hnsw",
-						"space_type": "cosinesimil",
-						"engine": "lucene",
-						"parameters": {
-							"ef_construction": 512,
-							"m": 16
+			"settings": {
+				"index": {
+					"number_of_shards": "%d",
+					"number_of_replicas": "%d",
+					"refresh_interval": "30s",
+					"knn": true
+				}
+			},
+			"mappings": {
+				"properties": {
+					"id": {"type": "keyword"},
+					"canonical_id": {"type": "keyword"},
+					"document_id": {"type": "keyword"},
+					"entity_type": {"type": "keyword"},
+					"title": {"type": "text", "similarity": "BM25"},
+					"content": {"type": "text", "similarity": "BM25"},
+					"source": {"type": "keyword"},
+					"aliases": {"type": "keyword"},
+					"identifiers": {"type": "keyword"},
+					"tenant_id": {"type": "keyword"},
+					"workspace_id": {"type": "keyword"},
+					"projection_version": {"type": "long"},
+					"projection_key": {"type": "keyword"},
+					"knowledge_available_at": {"type": "date"},
+					"superseded_at": {"type": "date"},
+					"source_record_id": {"type": "keyword"},
+					"source_url": {"type": "keyword"},
+					"published_at": {"type": "keyword"},
+					"metadata": {"type": "flat_object"},
+					"citations": {"type": "integer"},
+					"embedding": {
+						"type": "knn_vector",
+						"dimension": 768,
+						"method": {
+							"name": "hnsw",
+							"space_type": "cosinesimil",
+							"engine": "lucene",
+							"parameters": {
+								"ef_construction": 512,
+								"m": 16
+							}
 						}
 					}
 				}
 			}
-		}
-	}`, c.shards, c.replicas)
+		}`, c.shards, c.replicas)
 
 	body := bytes.NewBufferString(mappingJSON)
 	req := opensearchapi.IndicesCreateRequest{Index: c.index, Body: body}
@@ -161,6 +161,26 @@ func (c *Client) EnsureIndex(ctx context.Context) error {
 	defer res.Body.Close()
 	if res.IsError() {
 		return fmt.Errorf("opensearch index creation error: %s", res.String())
+	}
+	return nil
+}
+
+func (c *Client) updateReplicaCount(ctx context.Context) error {
+	body := bytes.NewBufferString(fmt.Sprintf(
+		`{"index":{"number_of_replicas":%d}}`,
+		c.replicas,
+	))
+	req := opensearchapi.IndicesPutSettingsRequest{
+		Index: []string{c.index},
+		Body:  body,
+	}
+	res, err := req.Do(ctx, c.os)
+	if err != nil {
+		return fmt.Errorf("update OpenSearch replica count for %q: %w", c.index, err)
+	}
+	defer res.Body.Close()
+	if res.IsError() {
+		return fmt.Errorf("update OpenSearch replica count for %q: %s", c.index, res.String())
 	}
 	return nil
 }

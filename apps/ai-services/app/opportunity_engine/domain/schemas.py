@@ -146,15 +146,21 @@ class DecisionRecommendation(BaseModel):
         "DPS = 0.20*Selectivity + 0.15*Potency + 0.20*SafetyTI + 0.15*CNSPotential + 0.15*Biomarker + 0.15*Readiness"
     )
 
-
 class UnknownFactor(BaseModel):
     id: str
-    category: Literal["Clinical Efficacy", "Toxicity", "Biomarker", "IP / Licensing", "Commercial"]
+    category: Literal[
+        "Clinical Efficacy",
+        "Toxicity",
+        "Biomarker",
+        "IP / Licensing",
+        "Commercial",
+        "Confirmatory / CNS PK",
+        "Clinical Dosing",
+        "CNS / Pharmacokinetics",
+    ]
     question: str
     current_gap: str
     suggested_study: str
-
-
 class AssetIntelligence(BaseModel):
     id: str
     name: str

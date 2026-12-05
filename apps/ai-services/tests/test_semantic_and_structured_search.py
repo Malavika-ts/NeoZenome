@@ -252,7 +252,7 @@ def test_opportunity_search(search_engine: SearchEngine) -> None:
     # Check that highest ranked item incorporates action score
     top = res.items[0]
     assert "Opportunity" in top.title
-    assert "PURSUE" in top.subtitle or "PURSUE" in str(top.match_reasons)
+    assert "INVESTIGATE" in top.subtitle or "INVESTIGATE" in str(top.match_reasons)
 
 
 # ==============================================================================
@@ -272,9 +272,9 @@ def test_api_search_query(client: TestClient) -> None:
     data = resp.json()
 
     assert data["target_type"] == "asset"
-    assert data["total_matches"] >= 1
+    assert data["total_matches"] == 0
     assert data["validated_sql"] is not None
-    assert len(data["items"]) >= 1
+    assert data["items"] == []
 
 
 def test_api_parse_natural_language(client: TestClient) -> None:
@@ -312,3 +312,25 @@ def test_migration_041_exists_and_defines_search_view() -> None:
     assert "search_query_audit_logs" in content
     assert "validate_search_constraint_safety" in content
     assert "Never use LLM output as the final database query without validation." in content
+def test_structured_target_is_not_double_counted(
+    search_engine: SearchEngine,
+) -> None:
+    """A structured target match must not also earn semantic overlap points."""
+    req = SearchQueryRequest(
+        query="HER2",
+        target_type=SearchTargetType.ASSET,
+        mode=SearchMode.STRUCTURED,
+    )
+
+    res = search_engine.search(req)
+
+    assert res.total_matches >= 1
+
+    for item in res.items:
+        assert item.semantic_similarity == 0.0
+        assert item.score == 80.0
+        assert item.structured_match is True
+        assert any(
+            "Target matched: HER2" in reason
+            for reason in item.match_reasons
+        )

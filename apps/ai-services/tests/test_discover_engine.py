@@ -245,9 +245,15 @@ def test_every_result_strictly_exposes_required_fields(discover_engine: Discover
             for ev in match.evidence:
                 assert "citation" in ev or "source" in ev
 
-            # 4. confidence
-            assert isinstance(match.confidence, float)
-            assert 0.0 <= match.confidence <= 1.0
+            # 4. confidence is absent when calibration is unavailable.
+            if match.confidence is None:
+                assert any(
+                    "confidence" in unknown.lower() or "calibrat" in unknown.lower()
+                    for unknown in match.unknowns
+                )
+            else:
+                assert isinstance(match.confidence, float)
+                assert 0.0 <= match.confidence <= 1.0
 
             # 5. unknowns
             assert isinstance(match.unknowns, list)

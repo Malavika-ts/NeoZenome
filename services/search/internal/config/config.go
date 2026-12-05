@@ -1,8 +1,10 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
@@ -42,7 +44,7 @@ func Load() Config {
 		Port:               env("PORT", "8084"),
 		OpenSearchURL:      env("OPENSEARCH_URL", "http://opensearch:9200"),
 		OpenSearchUser:     env("OPENSEARCH_USER", "admin"),
-		OpenSearchPassword: env("OPENSEARCH_PASSWORD", "AiRxOS_Admin1!"),
+		OpenSearchPassword: env("OPENSEARCH_PASSWORD", ""),
 		OpenSearchCACert:   env("OPENSEARCH_CA_CERT", ""),
 		IndexName:          env("OPENSEARCH_INDEX", "ai-rxos-documents"),
 		InternalToken:      env("SEARCH_INTERNAL_TOKEN", ""),
@@ -64,6 +66,13 @@ func Load() Config {
 		WeightCitation: envFloat("SEARCH_WEIGHT_CITATION", 0.15),
 		RRFConstantK:   envInt("SEARCH_RRF_K", 60),
 	}
+}
+
+func (c Config) Validate() error {
+	if password := strings.TrimSpace(c.OpenSearchPassword); password == "" || password == "AiRxOS_Admin1!" {
+		return fmt.Errorf("OPENSEARCH_PASSWORD must be set to a non-default value")
+	}
+	return nil
 }
 
 func env(key, fallback string) string {

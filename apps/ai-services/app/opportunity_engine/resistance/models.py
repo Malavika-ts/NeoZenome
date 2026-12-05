@@ -37,6 +37,7 @@ class ResistanceClassification(str, Enum):
 
 
 class ResistanceRiskTier(str, Enum):
+    INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
     VERY_HIGH = "VERY_HIGH"
     HIGH = "HIGH"
     MODERATE = "MODERATE"
@@ -128,13 +129,13 @@ class ResistanceRiskProfile(BaseModel):
 
     asset_id: str
     asset_name: str
-    overall_risk_score: float = Field(ge=0.0, le=100.0, description="Composite resistance susceptibility score")
+    overall_risk_score: Optional[float] = Field(default=None, ge=0.0, le=100.0, description="Composite resistance susceptibility score")
     risk_tier: ResistanceRiskTier
     primary_vulnerability: str
     top_escape_mechanisms: List[EscapeMechanism]
     mechanisms_by_category: Dict[str, List[EscapeMechanism]] = Field(default_factory=dict)
     evidence_summary: str
-    overall_confidence: float = Field(ge=0.0, le=1.0)
+    overall_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     recommended_interventions: List[PotentialIntervention] = Field(default_factory=list)
     epistemic_audit: Dict[str, Any] = Field(
         default_factory=dict,

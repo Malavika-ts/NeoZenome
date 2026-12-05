@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
@@ -95,9 +95,9 @@ export async function proxyAiServicesRequest(
 
     const hasBody = method === "POST" || method === "PUT" || method === "PATCH";
     const body = hasBody ? await request.text() : undefined;
+    const search = backendPath.includes("?") ? "" : new URL(request.url).search;
     const targetUrl =
-      `${backendUrl.replace(/\/$/, "")}${backendPath}` +
-      new URL(request.url).search;
+      `${backendUrl.replace(/\/$/, "")}${backendPath}${search}`;
 
     const sendRequest = (token: string) =>
       fetch(targetUrl, {

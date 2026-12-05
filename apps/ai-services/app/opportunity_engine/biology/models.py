@@ -117,7 +117,7 @@ class ScoreFormulaLineage(BaseModel):
     formula: str
     inputs: Dict[str, Any]
     raw_observation_ids: List[UUID] = Field(default_factory=list)
-    calculated_value: float
+    calculated_value: Optional[float]
     confidence_penalty_applied: float = 0.0
     evidence_gaps: List[str] = Field(default_factory=list)
 
@@ -145,12 +145,12 @@ class BiologyIntelligenceProfile(BaseModel):
     asset_name: str
 
     # 6 Canonical Produced Scores
-    biology_validation_score: float = Field(ge=0.0, le=100.0, description="Composite biological validation score")
-    potency_score: float = Field(ge=0.0, le=100.0, description="Potency score calibrated from raw IC50 values")
-    selectivity_score: float = Field(ge=0.0, le=100.0, description="Selectivity score from fold-selectivity ratios")
-    biomarker_score: float = Field(ge=0.0, le=100.0, description="Biomarker stratification and genomic sensitivity score")
-    mechanistic_confidence: float = Field(ge=0.0, le=1.0, description="Mechanistic confidence from target engagement & on-target proof")
-    translational_readiness: float = Field(ge=0.0, le=100.0, description="Translational readiness from animal TGI, model diversity & human response")
+    biology_validation_score: Optional[float] = Field(default=None, ge=0.0, le=100.0, description="Composite biological validation score")
+    potency_score: Optional[float] = Field(default=None, ge=0.0, le=100.0, description="Potency score calibrated from raw IC50 values")
+    selectivity_score: Optional[float] = Field(default=None, ge=0.0, le=100.0, description="Selectivity score from fold-selectivity ratios")
+    biomarker_score: Optional[float] = Field(default=None, ge=0.0, le=100.0, description="Biomarker stratification and genomic sensitivity score")
+    mechanistic_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Mechanistic confidence from target engagement & on-target proof")
+    translational_readiness: Optional[float] = Field(default=None, ge=0.0, le=100.0, description="Translational readiness from animal TGI, model diversity & human response")
 
     # 12 Detailed Dimensions
     dimensions: Dict[str, DimensionEvaluation] = Field(default_factory=dict)
@@ -162,7 +162,7 @@ class BiologyIntelligenceProfile(BaseModel):
     lineages: Dict[str, ScoreFormulaLineage] = Field(default_factory=dict)
 
     # Uncertainty & Governance
-    overall_confidence: float = Field(ge=0.0, le=1.0)
+    overall_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     unknowns: List[str] = Field(default_factory=list)
     evaluated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

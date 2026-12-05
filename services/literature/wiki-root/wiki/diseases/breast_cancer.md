@@ -1,21 +1,25 @@
 # Concept: breast cancer
 - **Category**: diseases
 - **Entity ID**: ea793c0e-cb13-5170-b6ad-b2ae5cbb2b80
-- **Version**: 48
-- **Last Updated**: 2026-10-09T18:14:56.849261+00:00
-- **Source**: pubmed (PMID:42637135)
+- **Version**: 57
+- **Last Updated**: 2026-11-29T10:13:46.177690+00:00
+- **Source**: pubmed (PMID:42608991)
 
 ## Primary Summary
-Preclinical evaluation of trastuzumab deruxtecan in a new HER2+ leptomeningeal colonization model.. Leptomeningeal metastases are devastating complications of advanced HER2+ breast cancer, with limited therapeutic options. We developed a xenograft model of human HER2+ breast cancer cell line JIMT1-BR3-LM4 leptomeningeal colonization by four iterative cycles of intrathecal injection.
+Anthracycline-Free Neoadjuvant Therapy With Nab-Paclitaxel and Carboplatin in Non-Luminal Breast Cancer: A Single-Arm Clinical Trial.. Anthracycline-free regimens have attracted growing interest because of less cardiac toxicity, especially in HER2-positive breast cancer when used in combination with trastuzumab and pertuzumab. This prospective, single-center trial (NEOPATH) aimed to assess the efficacy and safety of nab-paclitaxel combined with carboplatin in the neoadjuvant therapy of non-luminal breast cancer.
 
 ## Literature Evidence
-- **Title**: Preclinical evaluation of trastuzumab deruxtecan in a new HER2+ leptomeningeal colonization model.
-- **DOI**: 10.1093/neuonc/noaa118
-- **URL**: https://pubmed.ncbi.nlm.nih.gov/42637135/
+- **Title**: Anthracycline-Free Neoadjuvant Therapy With Nab-Paclitaxel and Carboplatin in Non-Luminal Breast Cancer: A Single-Arm Clinical Trial.
+- **DOI**: 10.1002/ijc.70666
+- **URL**: https://pubmed.ncbi.nlm.nih.gov/42608991/
 
 ## Relationships
 No relationships recorded.
 
 ## Supporting Evidence
-- breast cancer (category: diseases, score: 0.8)
-- breast cancer (category: diseases, score: 0.8)
+- breast cancer (category: diseases, score: 0.8625)
+- breast cancer (category: diseases, score: 0.8625)
+- breast cancer (category: diseases, score: 0.8625)
+- breast cancer (category: diseases, score: 0.8625)
+- breast cancer (category: diseases, score: 0.8625)
+- breast cancer (category: diseases, score: 0.8625)

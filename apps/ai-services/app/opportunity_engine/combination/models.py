@@ -219,7 +219,7 @@ class CombinationIntelligenceProfile(BaseModel):
 
     asset_id: str
     asset_name: str
-    primary_combination: RecommendedCombinationStrategy
+    primary_combination: Optional[RecommendedCombinationStrategy] = None
     recommended_combinations: List[RecommendedCombinationStrategy] = Field(default_factory=list)
     epistemic_audit: Dict[str, Any] = Field(default_factory=dict)
     disclaimer: str = Field(default=COMBINATION_INTELLIGENCE_DISCLAIMER)

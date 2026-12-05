@@ -142,29 +142,19 @@ def test_strict_epistemic_separation(
     """
     profile = clinical_engine.get_benchmark_profile("zongertinib")
 
-    # 1. Observed clinical outcomes must contain real trial facts
-    assert len(profile.observed_clinical_outcomes) > 0
-    for obs in profile.observed_clinical_outcomes:
-        assert isinstance(obs, ObservedClinicalOutcome)
-        assert obs.trial_id == "NCT04886804"
-        assert obs.orr_pct == 73.8
-        assert len(obs.source_citation) > 0
+    assert profile.stage == ClinicalStage.APPROVED
+    assert len(profile.observed_clinical_outcomes) == 2
+    assert profile.model_predictions == []
+    assert len(profile.expert_interpretations) >= 1
+    assert profile.trials_evaluated[0].trial_phase == ClinicalStage.PHASE_I
+    assert profile.trials_evaluated[0].enrollment_count is None
+    assert profile.trials_evaluated[0].estimated_enrollment_count == 554
 
-    # 2. Model predictions must contain statistical projections with model names
-    assert len(profile.model_predictions) > 0
-    for pred in profile.model_predictions:
-        assert isinstance(pred, ClinicalModelPrediction)
-        assert len(pred.model_name) > 0
-        assert pred.predicted_value > 0
+    assert profile.clinical_success_probability is not None
+    assert profile.clinical_readiness_score is not None
+    assert profile.development_risk_score is not None
+    assert profile.evidence_confidence is not None
 
-    # 3. Expert interpretations must contain clinical guidance
-    assert len(profile.expert_interpretations) > 0
-    for exp in profile.expert_interpretations:
-        assert isinstance(exp, ClinicalExpertInterpretation)
-        assert len(exp.consensus_view) > 0
-        assert len(exp.expert_source) > 0
-
-    # 4. Unknowns must explicitly list gaps
     assert len(profile.unknowns) > 0
     for unk in profile.unknowns:
         assert isinstance(unk, str)
@@ -186,18 +176,16 @@ def test_tucatinib_phase_3_approved_profile(
     assert tuc.evidence_confidence >= 0.95
 
 
-def test_zongertinib_phase_2_mutant_nsclc_profile(
+def test_zongertinib_approval_is_separate_from_phase_i_registry_record(
     clinical_engine: ClinicalDevelopmentIntelligenceEngine,
 ) -> None:
     zong = clinical_engine.get_benchmark_profile("zongertinib")
-    assert zong.stage == ClinicalStage.PHASE_II
-    assert zong.clinical_success_probability >= 0.65
-    assert zong.clinical_readiness_score >= 70.0
-    assert zong.development_risk_score <= 45.0
-    assert zong.observed_clinical_outcomes[0].orr_pct == 73.8
-    assert zong.observed_clinical_outcomes[0].grade_3_plus_ae_pct == 3.8
-    # Project optimus randomized dose exploration verified
-    assert zong.trials_evaluated[0].project_optimus_compliant is True
+    assert zong.stage == ClinicalStage.APPROVED
+    assert zong.trials_evaluated[0].trial_phase == ClinicalStage.PHASE_I
+    assert zong.trials_evaluated[1].trial_phase == ClinicalStage.PHASE_III
+    assert len(zong.observed_clinical_outcomes) == 2
+    assert {o.pmid for o in zong.observed_clinical_outcomes} == {"40293180", "41985129"}
+    assert any("beamion lung-2" in item.lower() for item in zong.unknowns)
 
 
 def test_poziotinib_crl_high_development_risk(
@@ -206,8 +194,8 @@ def test_poziotinib_crl_high_development_risk(
     poz = clinical_engine.get_benchmark_profile("poziotinib")
     assert poz.stage == ClinicalStage.CRL
     assert poz.clinical_success_probability <= 0.15
-    assert poz.development_risk_score >= 80.0  # High development risk due to CRL, 26% diarrhea, 68% dose reduction
-    assert poz.observed_clinical_outcomes[0].dose_reduction_pct == 68.0
+    assert poz.development_risk_score >= 80.0  # High development risk due to CRL, 25.6% diarrhea, 76.7% dose reduction
+    assert poz.observed_clinical_outcomes[0].dose_reduction_pct == 76.7
 
 
 def test_neratinib_approved_with_high_diarrhea_risk(
@@ -230,14 +218,12 @@ def test_ox_her2_01_preclinical_profile_zero_clinical_outcomes(
     assert ox.observed_clinical_outcomes == []
     assert ox.trials_evaluated == []
 
-    # Scores reflect preclinical stage
-    assert ox.clinical_success_probability <= 0.20
-    assert ox.clinical_readiness_score <= 25.0
-    assert ox.development_risk_score >= 70.0
-    assert ox.evidence_confidence <= 0.25
+    assert ox.clinical_success_probability is None
+    assert ox.clinical_readiness_score is None
+    assert ox.development_risk_score is None
+    assert ox.evidence_confidence is None
 
-    # Unknowns explicitly state absence of clinical trials
-    assert any("no human clinical trials" in u.lower() for u in ox.unknowns)
+    assert any("no verified clinical outcome data" in u.lower() for u in ox.unknowns)
 
 
 # ==============================================================================
@@ -278,11 +264,23 @@ def test_api_clinical_profile(client: TestClient) -> None:
     assert resp.status_code == 200
     data = resp.json()
     assert data["asset_id"] == "zongertinib"
-    assert data["stage"] == "PHASE_II"
-    assert data["clinical_success_probability"] >= 0.65
-    assert len(data["observed_clinical_outcomes"]) == 1
-    assert len(data["model_predictions"]) >= 1
+    assert data["stage"] == "APPROVED"
+    assert data["clinical_success_probability"] is not None
+    assert data["clinical_readiness_score"] is not None
+    assert data["development_risk_score"] is not None
+    assert data["evidence_confidence"] is not None
+    assert len(data["observed_clinical_outcomes"]) == 2
+    assert data["model_predictions"] == []
     assert len(data["expert_interpretations"]) >= 1
+
+    ox_resp = client.get("/api/v1/clinical/profile/ox-her2-01")
+    assert ox_resp.status_code == 200
+    ox_data = ox_resp.json()
+    assert ox_data["observed_clinical_outcomes"] == []
+    assert ox_data["clinical_success_probability"] is None
+    assert ox_data["clinical_readiness_score"] is None
+    assert ox_data["development_risk_score"] is None
+    assert ox_data["evidence_confidence"] is None
 
 
 def test_api_clinical_evaluate_custom(client: TestClient) -> None:

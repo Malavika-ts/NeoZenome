@@ -286,34 +286,14 @@ def test_provenance_integrity_error_on_broken_chain():
 
 
 def test_provenance_api_endpoints(client: TestClient):
-    """Verifies REST API endpoints for provenance graph and traceback."""
-    # 1. Provenance Graph Endpoint
+    """Unregistered demo recommendations must not produce fabricated provenance graphs."""
     resp_graph = client.get("/api/v1/decision/assets/zongertinib/provenance/graph")
-    assert resp_graph.status_code == 200
-    graph_data = resp_graph.json()
-    assert graph_data["is_dag_valid"] is True
-    assert graph_data["is_immutable_verified"] is True
-    assert "merkle_root_hash" in graph_data
-    assert len(graph_data["merkle_root_hash"]) == 64
-    assert len(graph_data["nodes"]) >= 7
-    assert len(graph_data["edges"]) >= 6
+    assert resp_graph.status_code == 404
+    assert "No provenance graph is available" in resp_graph.json()["detail"]
 
-    # 2. Provenance Traceback Endpoint
     resp_trace = client.get("/api/v1/decision/assets/zongertinib/provenance/traceback")
-    assert resp_trace.status_code == 200
-    trace_data = resp_trace.json()
-    assert trace_data["unbroken_chain"] is True
-    assert trace_data["chain_length"] == 7
-    assert trace_data["action"] == "PURSUE"
-    assert len(trace_data["underlying_sources"]) >= 3
-    assert any(s["source_id"] == "PMID:38718468" for s in trace_data["underlying_sources"])
-    assert any(s["source_id"] == "NCT04886804" for s in trace_data["underlying_sources"])
-    assert trace_data["terminal_decision"]["stage"] == "decision_input"
-    assert trace_data["model_output_step"]["stage"] == "model_output"
-    assert trace_data["model_input_step"]["stage"] == "model_input"
-    assert len(trace_data["feature_derivation_steps"]) >= 4
-    assert len(trace_data["normalization_steps"]) >= 4
-    assert len(trace_data["extraction_steps"]) >= 4
+    assert resp_trace.status_code == 404
+    assert "No provenance trace is available" in resp_trace.json()["detail"]
 
 
 def test_migration_031_exists():

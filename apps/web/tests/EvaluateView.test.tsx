@@ -76,7 +76,12 @@ const evaluation = {
   commercial: domain("UNKNOWN", null),
 };
 
-const evidence = { status: "UNKNOWN", cutoff: "2026-10-08", evidence: [] };
+const evidence = {
+  status: "NOT_YET_INGESTED",
+  cutoff: "2026-10-08",
+  reason: "No evidence source records have been ingested for this asset.",
+  evidence: [],
+};
 const history = { as_of: "2026-10-08", evidence: [], milestones: [] };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -172,6 +177,12 @@ describe("Evaluate workspace", () => {
     expect(screen.getByText("TARGET-X")).toBeTruthy();
     expect(screen.getByText("Clinical evidence is unavailable.")).toBeTruthy();
     expect(screen.getByText("Safety evidence is missing.")).toBeTruthy();
+    expect(screen.getAllByText("NOT YET INGESTED").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(
+        "No evidence source records have been ingested for this asset.",
+      ),
+    ).toBeTruthy();
     expect(
       screen.getByRole("link", {
         name: "https://example.org/evidence/123",

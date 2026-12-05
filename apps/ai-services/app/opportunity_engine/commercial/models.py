@@ -113,10 +113,10 @@ class TreatmentDurationEvaluation(BaseModel):
     """
     model_config = ConfigDict(from_attributes=True)
 
-    median_pfs_months: float
-    median_duration_of_treatment_months: float
-    treatment_cycles_annual_equivalent: float
-    compliance_persistence_rate_pct: float = Field(ge=0.0, le=100.0)
+    median_pfs_months: Optional[float] = None
+    median_duration_of_treatment_months: Optional[float] = None
+    treatment_cycles_annual_equivalent: Optional[float] = None
+    compliance_persistence_rate_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     provenance: AssumptionProvenance
     source_citation: str
 
@@ -225,11 +225,11 @@ class MarketExpansionScenario(BaseModel):
     scenario_name: str
     target_indication: str
     target_line: str
-    incremental_patient_pool: int
-    timeline_years: float
+    incremental_patient_pool: Optional[int] = None
+    timeline_years: Optional[float] = None
     regulatory_pathway: str
-    peak_penetration_potential_pct: float = Field(ge=0.0, le=100.0)
-    estimated_incremental_revenue_usd: float = Field(ge=0.0)
+    peak_penetration_potential_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    estimated_incremental_revenue_usd: Optional[float] = Field(default=None, ge=0.0)
     provenance: AssumptionProvenance
 
 
@@ -283,32 +283,33 @@ class CommercialOpportunityProfile(BaseModel):
     potential_line_of_therapy: str
 
     # Core Produced Outputs
-    commercial_opportunity_score: float = Field(ge=0.0, le=100.0)
-    market_attractiveness_score: float = Field(ge=0.0, le=100.0)
-    market_attractiveness_tier: MarketAttractivenessTier
-    competitive_pressure_score: float = Field(ge=0.0, le=100.0)
-    competitive_pressure_tier: CompetitivePressureTier
-    unmet_need_score: float = Field(ge=0.0, le=100.0)
-    unmet_need_tier: CommercialUnmetNeedTier
-    commercial_confidence: float = Field(ge=0.0, le=1.0)
+    commercial_opportunity_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    market_attractiveness_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    market_attractiveness_tier: Optional[MarketAttractivenessTier] = None
+    competitive_pressure_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    competitive_pressure_tier: Optional[CompetitivePressureTier] = None
+    unmet_need_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    unmet_need_tier: Optional[CommercialUnmetNeedTier] = None
+    commercial_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
 
     # Eleven Evaluated Dimensions
-    addressable_population: AddressablePopulationEvaluation
-    biomarker_defined_population: BiomarkerDefinedPopulationEvaluation
-    treatment_duration: TreatmentDurationEvaluation
-    standard_of_care: StandardOfCareEvaluation
-    unmet_need: UnmetNeedEvaluation
-    competitive_density: CommercialCompetitiveDensityEvaluation
-    clinical_differentiation: ClinicalDifferentiationEvaluation
-    potential_line_of_therapy_eval: PotentialLineOfTherapyEvaluation
-    pricing_analogs: PricingAnalogsEvaluation
-    pipeline_crowding: PipelineCrowdingEvaluation
+    addressable_population: Optional[AddressablePopulationEvaluation] = None
+    biomarker_defined_population: Optional[BiomarkerDefinedPopulationEvaluation] = None
+    treatment_duration: Optional[TreatmentDurationEvaluation] = None
+    standard_of_care: Optional[StandardOfCareEvaluation] = None
+    unmet_need: Optional[UnmetNeedEvaluation] = None
+    competitive_density: Optional[CommercialCompetitiveDensityEvaluation] = None
+    clinical_differentiation: Optional[ClinicalDifferentiationEvaluation] = None
+    potential_line_of_therapy_eval: Optional[PotentialLineOfTherapyEvaluation] = None
+    pricing_analogs: Optional[PricingAnalogsEvaluation] = None
+    pipeline_crowding: Optional[PipelineCrowdingEvaluation] = None
     market_expansion_opportunities: List[MarketExpansionScenario] = Field(default_factory=list)
 
     # Modeled Projections & Epistemic Audit
-    modeled_revenue_projections: ModeledRevenueProjections
+    modeled_revenue_projections: Optional[ModeledRevenueProjections] = None
     assumptions_audit: List[CommercialAssumptionRecord] = Field(default_factory=list)
     has_unknown_assumptions: bool = False
+    evidence_gaps: List[str] = Field(default_factory=list)
     disclaimer: str = Field(default=COMMERCIAL_INTELLIGENCE_DISCLAIMER)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -323,7 +324,7 @@ class CommercialOpportunityProfile(BaseModel):
         ]
         if unknown_assumptions or self.has_unknown_assumptions:
             self.has_unknown_assumptions = True
-            if self.commercial_confidence > 0.40:
+            if self.commercial_confidence is not None and self.commercial_confidence > 0.40:
                 raise ValueError(
                     f"Commercial confidence ({self.commercial_confidence}) cannot exceed 0.40 "
                     f"when key assumptions are UNKNOWN: {[a.key for a in unknown_assumptions]}."

@@ -63,73 +63,22 @@ def test_migration_028_safety_intelligence_ddl_exists() -> None:
 # 2. Capture of All 10 Required Safety & Toxicity Dimensions
 # ==============================================================================
 
-def test_capture_all_ten_safety_dimensions(
+def test_missing_safety_dimensions_remain_unavailable(
     safety_engine: SafetyIntelligenceEngine,
 ) -> None:
-    """
-    Verifies that safety intelligence profiles capture all 10 required dimensions:
-    1. common adverse events
-    2. Grade >=3 adverse events
-    3. dose-limiting toxicity
-    4. discontinuation
-    5. organ toxicity
-    6. target-related toxicity
-    7. off-target toxicity
-    8. animal toxicity
-    9. therapeutic window
-    10. dose exposure relationship
-    """
-    profile = safety_engine.get_asset_safety_profile("zongertinib")
+    profile = safety_engine.get_asset_safety_profile("novel-uncharacterized-safety-test")
 
-    # 1. common adverse events
-    assert len(profile.common_adverse_events) > 0
-    common_ae = profile.common_adverse_events[0]
-    assert common_ae.term is not None
-    assert common_ae.system_organ_class in OrganSystem
-    assert common_ae.any_grade_rate_pct >= 0.0
-
-    # 2. Grade >=3 adverse events
-    assert len(profile.grade_3_plus_adverse_events) > 0
-    gr3_ae = profile.grade_3_plus_adverse_events[0]
-    assert gr3_ae.grade_3_plus_rate_pct >= 0.0
-
-    # 3. dose-limiting toxicity
-    assert profile.dose_limiting_toxicity is not None
-    assert profile.dose_limiting_toxicity.project_optimus_compliant is True
-    assert profile.dose_limiting_toxicity.recommended_phase_2_dose is not None
-
-    # 4. discontinuation
-    assert profile.discontinuation is not None
-    assert profile.discontinuation.ae_related_discontinuation_pct >= 0.0
-    assert profile.discontinuation.dose_reduction_pct >= 0.0
-
-    # 5. organ toxicity
-    assert len(profile.organ_toxicities) > 0
-    organ = profile.organ_toxicities[0]
-    assert organ.organ_system in OrganSystem
-    assert len(organ.monitoring_requirement) > 0
-
-    # 6. target-related toxicity
-    assert profile.target_related_toxicity is not None
-    assert profile.target_related_toxicity.selectivity_ratio_vs_offtarget is not None
-
-    # 7. off-target toxicity
-    assert profile.off_target_toxicity is not None
-    assert 0.0 <= profile.off_target_toxicity.promiscuity_index <= 1.0
-
-    # 8. animal toxicity
-    assert profile.animal_toxicity is not None
-    assert len(profile.animal_toxicity.species_evaluated) > 0
-    assert profile.animal_toxicity.glp_toxicology_completed is True
-
-    # 9. therapeutic window
-    assert profile.therapeutic_window is not None
-    assert profile.therapeutic_window.therapeutic_window_ratio > 0.0
-    assert len(profile.therapeutic_window.window_width) > 0
-
-    # 10. dose exposure relationship
-    assert profile.dose_exposure_relationship is not None
-    assert len(profile.dose_exposure_relationship.exposure_safety_correlation) > 0
+    assert profile.common_adverse_events == []
+    assert profile.grade_3_plus_adverse_events == []
+    assert profile.organ_toxicities == []
+    assert profile.dose_limiting_toxicity.dlt_observed is None
+    assert profile.discontinuation.ae_related_discontinuation_pct is None
+    assert profile.target_related_toxicity.selectivity_ratio_vs_offtarget is None
+    assert profile.off_target_toxicity.promiscuity_index is None
+    assert profile.animal_toxicity.glp_toxicology_completed is None
+    assert profile.therapeutic_window.therapeutic_window_ratio is None
+    assert profile.dose_exposure_relationship.concentration_dependent_dlt is None
+    assert profile.has_missing_evidence is True
 
 
 # ==============================================================================
@@ -150,9 +99,14 @@ def test_produce_four_required_outputs(
     assert len(benchmarks) >= 5
 
     for p in benchmarks:
-        assert 0.0 <= p.safety_score <= 100.0
-        assert 0.0 <= p.therapeutic_index_score <= 100.0
-        assert 0.0 <= p.safety_confidence <= 1.0
+        if p.safety_rating == SafetyRating.INSUFFICIENT_EVIDENCE:
+            assert p.safety_score is None
+            assert p.therapeutic_index_score is None
+            assert p.safety_confidence is None
+        else:
+            assert p.safety_score is not None and 0.0 <= p.safety_score <= 100.0
+            assert p.therapeutic_index_score is not None and 0.0 <= p.therapeutic_index_score <= 100.0
+            assert p.safety_confidence is not None and 0.0 <= p.safety_confidence <= 1.0
         assert isinstance(p.major_risk_signals, list)
 
         for sig in p.major_risk_signals:
@@ -177,7 +131,7 @@ def test_safety_ratings_use_allowed_four_tiers(
     benchmarks = safety_engine.list_benchmark_profiles()
     ratings_found = {p.safety_rating.value for p in benchmarks}
 
-    allowed_ratings = {"GOOD", "MODERATE", "HIGH RISK"}
+    allowed_ratings = {"GOOD", "MODERATE", "HIGH RISK", "INSUFFICIENT EVIDENCE"}
     assert ratings_found.issubset(allowed_ratings)
 
     # Fallback asset should produce INSUFFICIENT EVIDENCE
@@ -196,15 +150,16 @@ def test_strict_invariant_do_not_convert_missing_safety_evidence_into_positive_s
     """
     Strict Invariant:
     Do not convert missing safety evidence into a positive score.
-    Assets with missing evidence must be classified as INSUFFICIENT EVIDENCE,
-    and cannot receive a safety score > 50.0 or a GOOD rating.
+    Assets with missing evidence must be classified as INSUFFICIENT EVIDENCE
+    and must not receive fabricated numeric safety scores.
     """
     fallback = safety_engine.get_asset_safety_profile("unknown-molecule-99")
 
     assert fallback.has_missing_evidence is True
     assert fallback.safety_rating == SafetyRating.INSUFFICIENT_EVIDENCE
-    assert fallback.safety_score <= 50.0
-    assert fallback.safety_confidence < 0.50
+    assert fallback.safety_score is None
+    assert fallback.therapeutic_index_score is None
+    assert fallback.safety_confidence is None
     assert len(fallback.missing_evidence_details) > 0
     assert SAFETY_INTELLIGENCE_DISCLAIMER in fallback.disclaimer
 
@@ -324,24 +279,21 @@ def test_validation_error_when_converting_missing_evidence_to_positive_score() -
 def test_zongertinib_safety_profile(
     safety_engine: SafetyIntelligenceEngine,
 ) -> None:
-    """
-    Verifies Zongertinib:
-    - Rating: GOOD
-    - Safety Score: 88.0, Therapeutic Index Score: 90.0
-    - >59-fold wt-EGFR sparing prevents severe gut/skin toxicity (<3% Gr3 diarrhea)
-    - Low discontinuation (<3%)
-    """
     profile = safety_engine.get_asset_safety_profile("zongertinib")
     assert profile.asset_id == "zongertinib"
     assert profile.safety_rating == SafetyRating.GOOD
-    assert profile.safety_score >= 85.0
-    assert profile.therapeutic_index_score >= 85.0
-    assert profile.target_related_toxicity.selectivity_ratio_vs_offtarget >= 50.0
-    assert profile.discontinuation.ae_related_discontinuation_pct < 5.0
-
-    # Diarrhea rate check
+    assert profile.safety_score == 78.0
+    assert profile.therapeutic_index_score == 84.0
+    assert profile.safety_confidence == 0.86
+    assert profile.has_missing_evidence is False
+    assert len(profile.common_adverse_events) >= 4
     diarrhea_ae = next(ae for ae in profile.common_adverse_events if ae.term == "Diarrhea")
-    assert diarrhea_ae.grade_3_plus_rate_pct < 5.0
+    assert diarrhea_ae.grade_3_plus_rate_pct == 2.8
+    assert profile.discontinuation.ae_related_discontinuation_pct == 6.0
+    # Unitemized label fields must remain None rather than fabricated
+    assert profile.discontinuation.all_cause_discontinuation_pct is None
+    assert profile.dose_limiting_toxicity.dlt_rate_at_rp2d_pct is None
+    assert profile.dose_limiting_toxicity.maximum_tolerated_dose is None
 
 
 def test_tucatinib_safety_profile(
@@ -370,7 +322,8 @@ def test_neratinib_and_poziotinib_high_risk_profiles(
     Verifies Neratinib and Poziotinib:
     - Both rated HIGH RISK
     - Neratinib: 40% Grade 3 diarrhea in ExteNET without prophylaxis
-    - Poziotinib: >60% Grade >=3 AEs, 68% dose modification, FDA Complete Response Letter
+    - Poziotinib: >60% Grade >=3 AEs, 68% dose modification,
+      FDA regulatory review and ODAC recommendation
     """
     ner = safety_engine.get_asset_safety_profile("neratinib")
     assert ner.safety_rating == SafetyRating.HIGH_RISK
@@ -383,8 +336,14 @@ def test_neratinib_and_poziotinib_high_risk_profiles(
     assert poz.safety_score < 30.0
     assert poz.discontinuation.dose_reduction_pct >= 60.0
 
-    crl_signal = next(sig for sig in poz.major_risk_signals if "CRL" in sig.title or "Complete Response Letter" in sig.title)
-    assert crl_signal.severity in {RiskSignalSeverity.BLACK_BOX, RiskSignalSeverity.WARNING}
+    regulatory_signal = next(
+        sig
+        for sig in poz.major_risk_signals
+        if "FDA regulatory review" in sig.title
+        and "ODAC" in sig.title
+    )
+    assert regulatory_signal.severity == RiskSignalSeverity.WARNING
+    assert "ODAC" in regulatory_signal.clinical_evidence
 
 
 def test_ox_her2_01_preclinical_cns_safety_profile(
@@ -428,7 +387,7 @@ def test_fastapi_safety_asset_profile(client: TestClient) -> None:
     data = response.json()
     assert data["asset_id"] == "zongertinib"
     assert data["safety_rating"] == "GOOD"
-    assert data["safety_score"] >= 85.0
+    assert data["safety_score"] == 78.0
     assert SAFETY_INTELLIGENCE_DISCLAIMER in data["disclaimer"]
 
 
@@ -451,7 +410,7 @@ def test_fastapi_safety_evaluate_endpoint(client: TestClient) -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["asset_id"] == "zongertinib"
-    assert data["safety_confidence"] >= 0.80
+    assert data["safety_confidence"] == 0.86
 
 
 def test_fastapi_safety_missing_evidence_fallback(client: TestClient) -> None:
@@ -460,7 +419,7 @@ def test_fastapi_safety_missing_evidence_fallback(client: TestClient) -> None:
     data = response.json()
     assert data["asset_id"] == "novel-candidate-uncharacterized"
     assert data["safety_rating"] == "INSUFFICIENT EVIDENCE"
-    assert data["safety_score"] <= 50.0
+    assert data["safety_score"] is None
     assert data["has_missing_evidence"] is True
     assert len(data["missing_evidence_details"]) > 0
     assert SAFETY_INTELLIGENCE_DISCLAIMER in data["disclaimer"]

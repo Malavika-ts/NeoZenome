@@ -111,7 +111,7 @@ class CNSScoreLineage(BaseModel):
     formula: str
     inputs: Dict[str, Any]
     raw_observation_ids: List[UUID] = Field(default_factory=list)
-    calculated_value: float
+    calculated_value: Optional[float]
     evidence_level_contributions: Dict[str, float] = Field(default_factory=dict)
     evidence_gaps: List[str] = Field(default_factory=list)
 
@@ -136,9 +136,9 @@ class CNSIntelligenceProfile(BaseModel):
     asset_name: str
 
     # 3 Canonical Produced Scores
-    cns_exposure_score: float = Field(ge=0.0, le=100.0, description="CNS penetration and tissue exposure score")
-    cns_activity_score: float = Field(ge=0.0, le=100.0, description="Intracranial antitumor efficacy score")
-    cns_translational_confidence: float = Field(ge=0.0, le=1.0, description="Translational concordance and evidence certainty")
+    cns_exposure_score: Optional[float] = Field(default=None, ge=0.0, le=100.0, description="CNS penetration and tissue exposure score")
+    cns_activity_score: Optional[float] = Field(default=None, ge=0.0, le=100.0, description="Intracranial antitumor efficacy score")
+    cns_translational_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="Translational concordance and evidence certainty")
 
     # Normalized Parameters across all 10 captured properties
     normalized_parameters: Dict[str, NormalizedCNSParameter] = Field(default_factory=dict)

@@ -82,7 +82,7 @@ interface OpportunityRecord {
     ownership: OwnershipProfile | null;
     licensingProfileState: string;
   } | null;
-  error: "unavailable" | null;
+  error: string | null;
   categories: OpportunityCategory[];
 }
 
@@ -109,6 +109,10 @@ function stringValue(value: unknown): string | null {
 
 function numberValue(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
 }
 
 function stringArray(value: unknown): string[] {
@@ -309,7 +313,7 @@ export function OpportunitiesView({
 }: OpportunitiesViewProps) {
   const [records, setRecords] = useState<OpportunityRecord[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
-  const [catalogError, setCatalogError] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<
     OpportunityCategory | "All"
   >("All");
@@ -319,7 +323,7 @@ export function OpportunitiesView({
   useEffect(() => {
     const controller = new AbortController();
     setCatalogLoading(true);
-    setCatalogError(false);
+    setCatalogError(null);
 
     void (async () => {
       try {
@@ -347,23 +351,30 @@ export function OpportunitiesView({
                   evaluation?.ownership?.academicOrigin ?? null,
                 ),
               };
-            } catch {
-              if (controller.signal.aborted)
-                throw new Error("Request aborted.");
+            } catch (cause) {
+              if (controller.signal.aborted) throw cause;
               return {
                 asset,
                 evaluation: null,
-                error: "unavailable",
+                error: errorMessage(
+                  cause,
+                  "The evaluation request failed without an error message.",
+                ),
                 categories: ["Unclassified"],
               };
             }
           }),
         );
         if (!controller.signal.aborted) setRecords(opportunityRecords);
-      } catch {
+      } catch (cause) {
         if (!controller.signal.aborted) {
           setRecords([]);
-          setCatalogError(true);
+          setCatalogError(
+            errorMessage(
+              cause,
+              "The asset catalog request failed without an error message.",
+            ),
+          );
         }
       } finally {
         if (!controller.signal.aborted) setCatalogLoading(false);
@@ -404,15 +415,12 @@ export function OpportunitiesView({
     <div className="flex-1 overflow-y-auto bg-[#f8fafc] px-4 py-5 text-slate-800 sm:px-6">
       <div className="mx-auto max-w-7xl">
         <header className="border-b border-slate-200 pb-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
-            Prompt 66 · Evidence-backed opportunity command center
-          </p>
           <h1 className="mt-1 text-2xl font-bold text-slate-900">
             Opportunities
           </h1>
           <p className="mt-1 max-w-4xl text-sm text-slate-600">
             Canonical assets, Master Decision Engine results, WHY explanations,
-            and Prompt 56 ranked actions. Categories are mapped from supported
+           and ranked recommended actions. Categories are mapped from supported
             API fields; this workspace does not create assignments or workflow
             state.
           </p>
@@ -437,6 +445,9 @@ export function OpportunitiesView({
             <p className="mt-1 text-sm text-rose-900">
               The canonical asset catalog could not be loaded. No opportunity
               conclusions are available.
+            </p>
+            <p className="mt-2 break-words text-sm text-rose-900">
+              API error: {catalogError}
             </p>
             <button
               type="button"
@@ -610,6 +621,7 @@ function OpportunityCard({
             >
               Decision and WHY data are unavailable for this asset. It remains
               unclassified; no fallback conclusion is shown.
+              <p className="mt-1 break-words">API error: {record.error}</p>
             </div>
           ) : (
             <>
@@ -655,7 +667,7 @@ function OpportunityCard({
 
               <section className="mt-3 rounded-lg border border-slate-200 p-3">
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Prompt 56 next recommended action
+                  Next recommended action
                 </h3>
                 {nextAction ? (
                   <>

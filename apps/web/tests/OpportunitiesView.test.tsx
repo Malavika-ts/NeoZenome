@@ -521,6 +521,7 @@ describe("Opportunities workspace", () => {
       expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(2);
     });
     expect(screen.getByText("Opportunity data is unavailable.")).toBeTruthy();
+    expect(screen.getByText("API error: Unavailable")).toBeTruthy();
   });
 
   it("rejects malformed successful catalog and evaluation payloads", async () => {
@@ -542,6 +543,11 @@ describe("Opportunities workspace", () => {
     ).toBeTruthy();
     expect(
       within(card as HTMLElement).getByText(/no fallback conclusion is shown/),
+    ).toBeTruthy();
+    expect(
+      within(card as HTMLElement).getByText(
+        "API error: Invalid asset evaluation response.",
+      ),
     ).toBeTruthy();
 
     cleanup();

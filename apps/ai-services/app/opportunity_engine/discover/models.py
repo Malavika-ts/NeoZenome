@@ -96,7 +96,12 @@ class RankedDiscoverMatch(BaseModel):
     match_score: float = Field(ge=0.0, le=100.0, description="Composite fit score (0-100)")
     reason: str = Field(description="Explanatory scientific rationale for recommendation")
     evidence: List[Dict[str, Any]] = Field(default_factory=list, description="Provenance-backed evidence items")
-    confidence: float = Field(ge=0.0, le=1.0, description="AI inference certainty score")
+    confidence: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Calibrated AI inference certainty; null when unavailable",
+    )
     unknowns: List[str] = Field(default_factory=list, description="Explicit unknowns and evidence gaps")
 
     # Supporting metadata

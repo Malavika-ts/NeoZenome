@@ -73,6 +73,7 @@ _EVIDENCE_ASSET_IDS: dict[str, UUID] = {
 _LICENSING_ASSET_IDS: dict[str, UUID] = {
     "zongertinib": UUID("00000000-0000-0000-0000-000000000001"),
     "tucatinib": UUID("11111111-1111-1111-1111-111111111111"),
+    "neratinib": UUID("22222222-2222-2222-2222-222222222222"),
     "poziotinib": UUID("33333333-3333-3333-3333-333333333333"),
 }
 
@@ -114,6 +115,7 @@ class AssetEvidenceResponse(BaseModel):
     tenant_id: str | None = None
     cutoff: date | None = None
     status: IntelligenceValueStatus
+    reason: str | None = None
     evidence: list[Evidence] = Field(default_factory=list)
 
 
@@ -729,7 +731,12 @@ def get_evidence(
         status=(
             IntelligenceValueStatus.AVAILABLE
             if evidence
-            else IntelligenceValueStatus.UNKNOWN
+            else IntelligenceValueStatus.NOT_YET_INGESTED
+        ),
+        reason=(
+            None
+            if evidence
+            else "No evidence source records have been ingested for this asset."
         ),
         evidence=evidence,
     )

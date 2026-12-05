@@ -992,11 +992,24 @@ class CombinationIntelligenceEngine:
                 key=lambda c: (status_order.get(c.validation_status, 0), c.confidence, -c.development_risk_score),
                 reverse=True,
             )
-            audit = self._compute_epistemic_audit(sorted_combos)
+            audit = (
+                self._compute_epistemic_audit(sorted_combos)
+                if sorted_combos
+                else {
+                    "status": "INSUFFICIENT_EVIDENCE",
+                    "clinical_validation_count": 0,
+                    "preclinical_support_count": 0,
+                    "mechanistic_hypothesis_count": 0,
+                    "ai_hypothesis_count": 0,
+                    "evidence_gaps": [
+                        "No source-verified combination evidence is available for this asset."
+                    ],
+                }
+            )
             return CombinationIntelligenceProfile(
                 asset_id=asset_id,
                 asset_name=asset_name,
-                primary_combination=sorted_combos[0],
+                primary_combination=sorted_combos[0] if sorted_combos else None,
                 recommended_combinations=sorted_combos,
                 epistemic_audit=audit,
                 disclaimer=COMBINATION_INTELLIGENCE_DISCLAIMER,
@@ -1004,7 +1017,7 @@ class CombinationIntelligenceEngine:
             )
 
         return {
-            "zongertinib": _make_profile("zongertinib", "Zongertinib (BI 1810631)", [zong_c1, zong_c2, zong_c3, zong_c4]),
+            "zongertinib": _make_profile("zongertinib", "Zongertinib (BI 1810631)", []),
             "tucatinib": _make_profile("tucatinib", "Tucatinib (Tukysa)", [tuc_c1, tuc_c2, tuc_c3]),
             "neratinib": _make_profile("neratinib", "Nerlynx (Neratinib)", [ner_c1]),
             "poziotinib": _make_profile("poziotinib", "Poziotinib (HM781-36B)", [poz_c1]),

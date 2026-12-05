@@ -212,36 +212,11 @@ def test_copilot_returns_explicit_unknown_when_no_evidence_is_retrieved(
     assert response.json()["claims"][0]["classification"] == "UNKNOWN"
 
 
-def test_copilot_contradictions_must_resolve_to_contradictory_internal_objects() -> None:
+def test_report_does_not_invent_contradictory_evidence_ids() -> None:
     report = client.get("/api/assets/zongertinib/report")
     assert report.status_code == 200, report.text
     contradictory_ids = report.json()["sections"][17]["contradictory_evidence_ids"]
-    assert contradictory_ids
-    model = StubResearchLLM(
-        {
-            "summary": "The source context contains a contradiction.",
-            "summary_classification": "FACT",
-            "summary_evidence_ids": [contradictory_ids[0]],
-            "claims": [
-                {
-                    "classification": "FACT",
-                    "statement": "The source context contains a contradiction.",
-                    "evidence_ids": [contradictory_ids[0]],
-                }
-            ],
-            "unknowns": [],
-            "contradictory_evidence_ids": [contradictory_ids[0]],
-        }
-    )
-    app.dependency_overrides[get_research_llm] = lambda: model
-
-    response = client.post(
-        "/api/research/copilot",
-        json={"asset_id": "zongertinib", "question": "Are there contradictions?"},
-    )
-
-    assert response.status_code == 200, response.text
-    assert response.json()["contradictions"][0]["evidence_id"] == contradictory_ids[0]
+    assert contradictory_ids == []
 
 
 def test_provider_unavailable_fails_explicitly(monkeypatch: pytest.MonkeyPatch) -> None:

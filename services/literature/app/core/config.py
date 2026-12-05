@@ -92,6 +92,11 @@ class Settings(BaseSettings):
     clinicaltrials_base_url: str = "https://clinicaltrials.gov/api/v2/studies"
     biorxiv_base_url: str = "https://api.biorxiv.org/details/biorxiv"
     medrxiv_base_url: str = "https://api.biorxiv.org/details/medrxiv"
+    europe_pmc_base_url: str = "https://www.ebi.ac.uk/europepmc/webservices/rest"
+    crossref_base_url: str = "https://api.crossref.org"
+    crossref_mailto: str | None = None
+    ncbi_gene_base_url: str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+    fda_label_base_url: str = "https://api.fda.gov/drug"
 
     # Services URLs and parameters
     search_service_url: str = "http://search:8084"

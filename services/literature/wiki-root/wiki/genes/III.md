@@ -1,20 +1,20 @@
 # Concept: III
 - **Category**: genes
 - **Entity ID**: bdf56380-9df4-5036-af10-74735c47b852
-- **Version**: 11
-- **Last Updated**: 2026-10-09T18:14:55.242812+00:00
-- **Source**: pubmed (PMID:42586176)
+- **Version**: 13
+- **Last Updated**: 2026-11-29T10:13:46.177690+00:00
+- **Source**: pubmed (PMID:42608991)
 
 ## Primary Summary
-Efficacy, safety, and mitochondrial mechanisms of myricetin in a preclinical model of trastuzumab-resistant HER2+ breast cancer.. Trastuzumab resistance remains a major clinical barrier in the treatment of HER2-positive breast cancer. To identify therapeutic candidates capable of overcoming resistance, we established trastuzumab-resistant derivatives of SKBR3 and BT474 cells and performed a high-throughput screen of a modified ChemDiv Natural Product-Based Library.
+Anthracycline-Free Neoadjuvant Therapy With Nab-Paclitaxel and Carboplatin in Non-Luminal Breast Cancer: A Single-Arm Clinical Trial.. Anthracycline-free regimens have attracted growing interest because of less cardiac toxicity, especially in HER2-positive breast cancer when used in combination with trastuzumab and pertuzumab. This prospective, single-center trial (NEOPATH) aimed to assess the efficacy and safety of nab-paclitaxel combined with carboplatin in the neoadjuvant therapy of non-luminal breast cancer.
 
 ## Literature Evidence
-- **Title**: Efficacy, safety, and mitochondrial mechanisms of myricetin in a preclinical model of trastuzumab-resistant HER2+ breast cancer.
-- **DOI**: 10.1016/j.tiv.2026.106294
-- **URL**: https://pubmed.ncbi.nlm.nih.gov/42586176/
+- **Title**: Anthracycline-Free Neoadjuvant Therapy With Nab-Paclitaxel and Carboplatin in Non-Luminal Breast Cancer: A Single-Arm Clinical Trial.
+- **DOI**: 10.1002/ijc.70666
+- **URL**: https://pubmed.ncbi.nlm.nih.gov/42608991/
 
 ## Relationships
 No relationships recorded.
 
 ## Supporting Evidence
-- III (category: genes, score: 0.8)
+- III (category: genes, score: 0.8625)
