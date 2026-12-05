@@ -207,8 +207,6 @@ services:
       requests: { cpu: 250m, memory: 256Mi }
       limits: { cpu: 1000m, memory: 512Mi }
     autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 10, targetCPUUtilizationPercentage: 70 }
-    env:
-      CORS_ALLOW_ORIGIN: "https://app.ai-rxos.local"
 
   auth:
     enabled: true
@@ -343,6 +341,17 @@ services:
     port: 8091
     replicas: 2
     healthPath: /healthz
+    resources:
+      requests: { cpu: 250m, memory: 256Mi }
+      limits: { cpu: 1000m, memory: 512Mi }
+    autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70 }
+
+  llm-wiki:
+    enabled: true
+    image: { repository: llm-wiki, tag: latest }
+    port: 8092
+    replicas: 2
+    healthPath: /readyz
     resources:
       requests: { cpu: 250m, memory: 256Mi }
       limits: { cpu: 1000m, memory: 512Mi }

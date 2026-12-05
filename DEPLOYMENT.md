@@ -72,7 +72,7 @@ Mandatory production variables:
 
 ## 4. Security, HTTPS, & Tenant Isolation Checklist
 
-- **HTTPS / TLS**: Terminate TLS at the Kubernetes Ingress (`infra/helm/ai-rxos/values-prod.yaml` enables `ingress.tls.enabled=true`) or reverse proxy (Nginx / ALB / Cloudflare). Do not expose internal ports (`3001`, `5432`, `6379`, `7474`, `7687`, `8081-8092`, `9200`) to the public internet.
+- **HTTPS / TLS & Admin Isolation**: Terminate TLS at the Kubernetes Ingress (`infra/helm/ai-rxos/values-prod.yaml` enables `ingress.tls.enabled=true`) or reverse proxy (Nginx / ALB / Cloudflare). Do not expose internal ports (`3001`, `5432`, `6379`, `7474`, `7687`, `8081-8092`, `9200`) to the public internet, and restrict `admin` Ingress via VPN/IP allowlist or `--set services.admin.ingress=null` in production. Replace the placeholder endpoints in `values-prod.yaml` (`postgresHost`, `neo4jUri`, `redisUrl`, `opensearchUrl`, `ingress.hosts`) before deployment.
 - **CORS**: `api-gateway` restricts browser origins to `CORS_ALLOW_ORIGIN` / `CORS_ALLOWED_ORIGINS`.
 - **Authentication & Fail-Closed Production Guards**:
   - `ai-services` requires valid Bearer JWTs and a trusted `organization_id` tenant claim on all `/api/*` endpoints when `ENVIRONMENT=production`.
@@ -115,7 +115,10 @@ curl -f http://localhost:3001/api/health
 ```
 
 ### Kubernetes / Helm Deployment
+`Chart.yaml` pulls Bitnami subcharts (`postgresql: 16.2.4`, `redis: 20.2.1`) via OCI (`oci://registry-1.docker.io/bitnamicharts`), plus Neo4j (`5.26.28`) and OpenSearch (`2.24.0`):
 ```bash
+helm repo add neo4j https://helm.neo4j.com/neo4j
+helm repo add opensearch https://opensearch-project.github.io/helm-charts
 helm dependency build infra/helm/ai-rxos
 helm lint infra/helm/ai-rxos -f infra/helm/ai-rxos/values-prod.yaml
 helm template ai-rxos infra/helm/ai-rxos -f infra/helm/ai-rxos/values.yaml -f infra/helm/ai-rxos/values-prod.yaml

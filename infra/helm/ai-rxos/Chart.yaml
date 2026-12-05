@@ -19,11 +19,11 @@ maintainers:
 dependencies:
   - name: postgresql
     version: "16.2.4"
-    repository: https://charts.bitnami.com/bitnami
+    repository: oci://registry-1.docker.io/bitnamicharts
     condition: postgresql.enabled
   - name: redis
     version: "20.2.1"
-    repository: https://charts.bitnami.com/bitnami
+    repository: oci://registry-1.docker.io/bitnamicharts
     condition: redis.enabled
   - name: neo4j
     version: "5.26.28"

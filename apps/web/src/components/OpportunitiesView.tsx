@@ -476,6 +476,7 @@ export function OpportunitiesView({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  data-testid="category-filter-all"
                   aria-pressed={selectedCategory === "All"}
                   onClick={() => setSelectedCategory("All")}
                   className={`rounded-md border px-3 py-2 text-xs font-semibold ${
@@ -490,6 +491,7 @@ export function OpportunitiesView({
                   <button
                     key={category}
                     type="button"
+                    data-testid={`category-filter-${category.toLowerCase().replace(/\s+/g, "-")}`}
                     aria-pressed={selectedCategory === category}
                     onClick={() => setSelectedCategory(category)}
                     className={`rounded-md border px-3 py-2 text-xs font-semibold ${
