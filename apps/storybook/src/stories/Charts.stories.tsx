@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { SimpleLineChart, SimpleBarChart, SimplePieChart } from '@ai-rxos/ui';
 
 // We'll create a meta for SimpleLineChart, but render others in stories too.

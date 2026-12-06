@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import date
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
 
 from app.opportunity_engine.data.fixtures import get_fixture_asset

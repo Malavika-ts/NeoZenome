@@ -11,7 +11,10 @@ export function DockingViewer({ pdbUrl, structureData, width = "100%", height = 
   const viewerRef = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
-    let viewer: any;
+    let viewer: {
+      loadPdb: (url: string) => void;
+      loadStructureFromData: (data: string, format: string) => void;
+    } | null = null;
     
     const initViewer = async () => {
       // Dynamic import to avoid SSR issues if used in Next.js without next/dynamic
@@ -30,7 +33,10 @@ export function DockingViewer({ pdbUrl, structureData, width = "100%", height = 
               layoutShowSequence: true,
               layoutShowLog: false,
               layoutShowLeftPanel: true,
-            })
+            }) as unknown as {
+              loadPdb: (url: string) => void;
+              loadStructureFromData: (data: string, format: string) => void;
+            };
             
             if (pdbUrl) {
               viewer.loadPdb(pdbUrl)

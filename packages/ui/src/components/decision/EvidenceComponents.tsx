@@ -6,7 +6,6 @@ import {
   EvidenceItem,
   UnknownFactor,
   ContradictionRecord,
-  ContradictoryClaim,
 } from "@ai-rxos/types";
 import { EvidenceBadge, SourceCitation } from "./BadgesAndBanners";
 
@@ -64,7 +63,7 @@ export function EvidenceCard({ item, className }: EvidenceCardProps) {
       </h5>
 
       <p className="mt-1.5 rounded bg-slate-50 p-2 text-xs text-slate-700 italic border border-slate-100 leading-relaxed font-normal">
-        "{item.excerpt}"
+        &ldquo;{item.excerpt}&rdquo;
       </p>
 
       <div className="mt-2 text-[10px] text-slate-400 flex items-center justify-between">
@@ -161,7 +160,7 @@ export function ContradictionCard({ record, className }: ContradictionCardProps)
           </div>
 
           <p className="text-xs font-medium text-slate-800 leading-relaxed">
-            "{record.claim_a.claim_text}"
+            &ldquo;{record.claim_a.claim_text}&rdquo;
           </p>
 
           <div className="space-y-1 text-[10px] text-slate-600 border-t border-slate-200 pt-2 font-sans">
@@ -202,7 +201,7 @@ export function ContradictionCard({ record, className }: ContradictionCardProps)
           </div>
 
           <p className="text-xs font-medium text-slate-800 leading-relaxed">
-            "{record.claim_b.claim_text}"
+            &ldquo;{record.claim_b.claim_text}&rdquo;
           </p>
 
           <div className="space-y-1 text-[10px] text-slate-600 border-t border-slate-200 pt-2 font-sans">

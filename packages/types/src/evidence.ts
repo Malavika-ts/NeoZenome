@@ -6,7 +6,6 @@ import {
 } from "./opportunity";
 import {
   EvidenceTemporalMetadataSchema,
-  EvidenceTemporalMetadata,
 } from "./temporal";
 
 export const SourceTypeSchema = z.enum([

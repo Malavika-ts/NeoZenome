@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { KnowledgeCard } from '@ai-rxos/ui';
 
 const meta: Meta<typeof KnowledgeCard> = {

@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import React from 'react';
+import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import dynamic from 'next/dynamic';
 import type { GraphViewerProps } from '@ai-rxos/ui/GraphViewer';
 

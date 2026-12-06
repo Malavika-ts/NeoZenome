@@ -1,17 +1,12 @@
 import { z } from "zod";
 import {
   EvidenceQualitySchema,
-  EvidenceQuality,
   EvidenceConfidenceSchema,
-  EvidenceConfidence,
   StudyDesignTypeSchema,
-  StudyDesignType,
   EvidenceSourceSchema,
-  EvidenceSource,
 } from "./evidence";
 import {
   EvidencePolaritySchema,
-  EvidencePolarity,
 } from "./opportunity";
 
 // ==============================================================================

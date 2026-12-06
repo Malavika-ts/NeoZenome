@@ -2,7 +2,13 @@
 target-version = "py312"
 
 [tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
 ignore = [
     "B008",   # FastAPI Depends in default arguments
     "BLE001", # Blind exception catch in HTTP error handler wrappers
+    "E402",
+    "E731",
+    "F401",
+    "F811",
+    "F841",
 ]

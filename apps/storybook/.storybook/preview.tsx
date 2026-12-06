@@ -3,7 +3,7 @@ import React from 'react'
 import { ThemeProvider } from 'next-themes'
 import '@ai-rxos/ui/styles.css'
 
-const withTheme = (StoryFn: any) => {
+const withTheme = (StoryFn: React.ComponentType) => {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <div className="min-h-screen bg-background text-foreground p-4">

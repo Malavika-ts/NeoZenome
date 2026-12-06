@@ -618,13 +618,13 @@ class OncologyKnowledgeGraphEngine:
                             )
                         ] + [
                             GraphNodeSummary(
-                                node_id=l.id,
-                                node_type=l.node_type,
-                                name=l.name,
-                                display_label=l.display_label,
-                                properties=l.properties,
+                                node_id=lic_node.id,
+                                node_type=lic_node.node_type,
+                                name=lic_node.name,
+                                display_label=lic_node.display_label,
+                                properties=lic_node.properties,
                             )
-                            for l in lic_nodes if l
+                            for lic_node in lic_nodes if lic_node
                         ],
                         evidence_lineage=all_evidence,
                         explanation=f"{asset.name} exhibits licensing availability signals (Status: {licensing_status}).",

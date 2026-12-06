@@ -4,7 +4,7 @@ import json
 import logging
 import re
 from datetime import date, datetime, timezone
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 from urllib.parse import quote
 from uuid import UUID, uuid4
 

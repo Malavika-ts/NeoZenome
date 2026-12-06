@@ -106,7 +106,7 @@ class KGClient:
                     response = await client.post(
                         f"{self.base_url}/api/v1/canonical/regulatory-events/ingest",
                         json=event,
-                        headers={"Authorization": f"******"},
+                        headers={"Authorization": "******"},
                     )
                 if response.status_code in {429, 500, 502, 503, 504} and attempt < self.max_retries:
                     await asyncio.sleep(self.backoff_seconds * (2**attempt))

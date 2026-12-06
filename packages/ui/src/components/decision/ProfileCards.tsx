@@ -8,7 +8,6 @@ import {
   RecommendedCombination,
   ResistanceMechanism,
   SafetyToxicityProfile,
-  StageTransitionProbabilities,
 } from "@ai-rxos/types";
 import { ScoreGauge, RadarProfile } from "./ScoringComponents";
 

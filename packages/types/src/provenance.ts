@@ -1,21 +1,6 @@
 import { z } from "zod";
-import { StrategicActionSchema, StrategicAction } from "./opportunity";
-import {
-  SourceTypeSchema,
-  SourceType,
-  EvidenceSourceSchema,
-  EvidenceSource,
-  EvidenceExtractionSchema,
-  EvidenceExtraction,
-  EvidenceObservationRichSchema,
-  EvidenceObservationRich,
-  DerivedFeatureSchema,
-  DerivedFeature,
-  ModelOutputSchema,
-  ModelOutput,
-  RecommendationLineageSchema,
-  RecommendationLineage,
-} from "./evidence";
+import { StrategicActionSchema } from "./opportunity";
+import { EvidenceSourceSchema } from "./evidence";
 
 // ==============================================================================
 // 1. Provenance Stages & Node Types

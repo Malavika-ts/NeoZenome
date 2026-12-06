@@ -15,7 +15,7 @@ export interface TimelineProps {
 export function Timeline({ events }: TimelineProps) {
   return (
     <div className="relative border-l border-muted ml-3 py-2 space-y-6">
-      {events.map((event, index) => {
+      {events.map((event) => {
         let dotColor = "bg-muted border-background"
         if (event.status === "completed") dotColor = "bg-primary border-primary/20"
         if (event.status === "current") dotColor = "bg-blue-500 border-blue-200"

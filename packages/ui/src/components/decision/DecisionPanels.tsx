@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { cn } from "../../lib/utils";
 import {
   AssetIntelligence,
@@ -9,7 +9,7 @@ import {
   ScientificMilestone,
   StrategicAction,
 } from "@ai-rxos/types";
-import { DecisionBadge, DecisionBanner, EvidenceBadge } from "./BadgesAndBanners";
+import { DecisionBadge, DecisionBanner } from "./BadgesAndBanners";
 import { ScoreGauge } from "./ScoringComponents";
 
 // ==========================================

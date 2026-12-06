@@ -118,8 +118,8 @@ def require_review_permission(request: Request) -> tuple[str, str]:
     if not isinstance(user_id, str) or not user_id.strip():
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="trusted user context is required")
 
-    roles = getattr(request.state, "roles", set())
-    permissions = getattr(request.state, "permissions", set())
+    roles: set[str] = getattr(request.state, "roles", set())
+    permissions: set[str] = getattr(request.state, "permissions", set())
     normalized_roles = {role.replace("-", "_").replace(" ", "_") for role in roles}
     if not ({"reviewer", "admin", "owner"} & normalized_roles or "evidence:review" in permissions):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="review permission required")
