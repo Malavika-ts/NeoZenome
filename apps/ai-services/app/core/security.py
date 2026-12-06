@@ -19,6 +19,8 @@ def _claims_set(value: Any) -> set[str]:
 
 _PUBLIC_RESEARCH_EXACT: set[tuple[str, str]] = {
     ("GET", "/api/assets"),
+    ("GET", "/api/backtest/metadata"),
+    ("GET", "/api/research/copilot/status"),
     ("POST", "/api/discover"),
     ("POST", "/api/compare"),
     ("POST", "/api/backtest"),

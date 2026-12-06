@@ -32,3 +32,29 @@ def test_readyz_unavailable_returns_503(monkeypatch):
     monkeypatch.setattr(main_module, "_check_redis_ready", _fail)
     res = client.get("/readyz")
     assert res.status_code == 503
+
+
+def test_readyz_production_requires_postgres_pool_and_startup_survives_db_outage(monkeypatch):
+    from types import SimpleNamespace
+
+    from app import main as main_module
+
+    async def _fail_db():
+        raise RuntimeError("neon temporarily asleep")
+
+    async def _noop_close():
+        return None
+
+    monkeypatch.setattr(main_module, "settings", SimpleNamespace(environment="production"))
+    monkeypatch.setattr(main_module, "_check_redis_ready", lambda: None)
+    monkeypatch.setattr(main_module.durable_review_store, "initialize", _fail_db)
+    monkeypatch.setattr(main_module.durable_review_store, "close", _noop_close)
+    monkeypatch.setattr(main_module.watch_opportunity_store, "initialize", _fail_db)
+    monkeypatch.setattr(main_module.watch_opportunity_store, "close", _noop_close)
+    monkeypatch.setattr(main_module.watch_opportunity_store, "pool", None)
+
+    with TestClient(main_module.app) as prod_client:
+        assert prod_client.get("/healthz").status_code == 200
+        ready = prod_client.get("/readyz")
+        assert ready.status_code == 503
+        assert "postgres unavailable" in ready.json()["detail"]

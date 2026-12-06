@@ -107,6 +107,14 @@ def test_public_research_mode_allows_catalog_queries_only() -> None:
     async def assets():
         return {"assets": []}
 
+    @app.get("/api/backtest/metadata")
+    async def backtest_metadata():
+        return {"default_cutoff": "2022-01-01"}
+
+    @app.get("/api/research/copilot/status")
+    async def copilot_status():
+        return {"configured": False}
+
     @app.post("/api/discover")
     async def discover():
         return {"candidates": []}
@@ -125,6 +133,8 @@ def test_public_research_mode_allows_catalog_queries_only() -> None:
 
     client = TestClient(app)
     assert client.get("/api/assets").status_code == 200
+    assert client.get("/api/backtest/metadata").status_code == 200
+    assert client.get("/api/research/copilot/status").status_code == 200
     assert client.post("/api/discover").status_code == 200
     # Bad bearer tokens are never silently ignored even on public routes
     assert client.get("/api/assets", headers={"Authorization": "Bearer invalid.jwt"}).status_code == 401

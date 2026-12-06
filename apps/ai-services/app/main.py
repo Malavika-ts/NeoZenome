@@ -52,15 +52,17 @@ async def lifespan(app: FastAPI):
     try:
         await durable_review_store.initialize()
     except Exception as exc:
-        if settings.environment.lower() in {"production", "prod"}:
-            raise
-        logger.warning("Durable review store is unavailable; review writes will fail closed (%s)", type(exc).__name__)
+        logger.warning(
+            "Durable review store is unavailable at startup; review operations will retry lazily (%s)",
+            type(exc).__name__,
+        )
     try:
         await watch_opportunity_store.initialize()
     except Exception as exc:
-        if settings.environment.lower() in {"production", "prod"}:
-            raise
-        logger.warning("Watch opportunity store is unavailable; watch/opportunity writes will fail closed (%s)", type(exc).__name__)
+        logger.warning(
+            "Watch opportunity store is unavailable at startup; watch/opportunity operations will retry lazily (%s)",
+            type(exc).__name__,
+        )
     yield
     # Cleanup on shutdown
     await durable_review_store.close()
@@ -176,6 +178,8 @@ async def readiness() -> dict[str, Any]:
             checks["postgres"] = "ok"
         except Exception as exc:
             raise HTTPException(status_code=503, detail="service not ready: postgres unavailable") from exc
+    elif settings.environment.lower() in {"production", "prod"}:
+        raise HTTPException(status_code=503, detail="service not ready: postgres unavailable")
     else:
         checks["postgres"] = "skipped_uninitialized"
 
