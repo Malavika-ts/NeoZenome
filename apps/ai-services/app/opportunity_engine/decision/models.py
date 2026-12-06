@@ -82,6 +82,10 @@ class DecisionResult(BaseModel):
     feature_versions: dict[str, str] = Field(default_factory=dict)
     evidence_quality: float | None = None
     upstream_signal_availability: dict[str, str] = Field(default_factory=dict)
+    missing_critical_signals: list[str] = Field(default_factory=list)
+    score_breakdown: dict[str, Any] = Field(default_factory=dict)
+    score_explanation: str | None = None
+    confidence_provenance: str | None = None
 
 
 class MasterDecisionResult(DecisionResult):

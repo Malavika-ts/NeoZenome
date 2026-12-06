@@ -108,7 +108,11 @@ class SearchEngine:
         }
 
         matcher = dispatchers.get(req.target_type, self._search_assets)
-        matched_items = matcher(parsed, req.query)
+        excluded_items: List[SearchResultItem] = []
+        if req.target_type == SearchTargetType.ASSET:
+            matched_items, excluded_items = self._search_assets_with_exclusions(parsed, req.query)
+        else:
+            matched_items = matcher(parsed, req.query)
 
         # Sort descending by score
         matched_items.sort(key=lambda x: x.score, reverse=True)
@@ -127,12 +131,48 @@ class SearchEngine:
             total_matches=total_matches,
             returned_count=len(paginated_items),
             items=paginated_items,
+            excluded_items=excluded_items,
             execution_time_ms=exec_ms,
         )
 
     # --------------------------------------------------------------------------
     # Entity Matchers
     # --------------------------------------------------------------------------
+
+    _ASSET_BIOMARKER_CAPABILITIES: Dict[str, Dict[str, Any]] = {
+        "zongertinib": {
+            "biomarkers": {"HER2 mutation"},
+            "mutations": {"exon 20 insertion", "l755s", "v777l", "s310f"},
+            "biomarker_summary": "HER2 (ERBB2) TKD activating mutations (FDA NDA 219042); not established for HER2 amplification/overexpression.",
+            "measured_cns_activity": "AVAILABLE — 47% confirmed intracranial ORR (95% CI 30-64; n=30) by RANO-BM in Cohort 4 (PMID:41985129)",
+            "cns_exposure": "UNKNOWN — quantitative human Kp,uu / CSF partition coefficient not established in verified sources",
+            "predicted_cns_potential": "UNAVAILABLE — no registered CNS ML model; fixture reference only",
+        },
+        "tucatinib": {
+            "biomarkers": {"HER2-positive", "HER2 amplification", "HER2 expression"},
+            "mutations": set(),
+            "biomarker_summary": "HER2-positive / HER2-amplified / HER2-overexpressing (IHC 3+ or FISH+); limited efficacy in HER2 exon 20 mutations without amplification.",
+            "measured_cns_activity": "AVAILABLE — 47.3% intracranial ORR, mCNS-PFS 9.9 mo, OS HR 0.58 in HER2CLIMB (PMID:32468955)",
+            "cns_exposure": "PRECLINICAL_HIGH — high preclinical CNS penetration documented in catalog attributes",
+            "predicted_cns_potential": "UNAVAILABLE — no registered CNS ML model; fixture reference only",
+        },
+        "neratinib": {
+            "biomarkers": {"HER2-positive", "HER2 amplification", "HER2 expression"},
+            "mutations": set(),
+            "biomarker_summary": "HER2-positive / HER2-amplified breast cancer (FDA NDA 208051); moderate exploratory activity in somatic HER2 mutants (not mutant-selective NSCLC SOC).",
+            "measured_cns_activity": "NOT_ESTABLISHED_MONOTHERAPY — patient_match cns_metastases_benefit=False (combination CNS ORR reported in TBCRC 022 with capecitabine)",
+            "cns_exposure": "LIMITED — limited preclinical CNS penetration reported in catalog attributes",
+            "predicted_cns_potential": "UNAVAILABLE — no registered CNS ML model; fixture reference only",
+        },
+        "poziotinib": {
+            "biomarkers": {"HER2 mutation"},
+            "mutations": {"exon 20 insertion"},
+            "biomarker_summary": "HER2 exon 20 insertion NSCLC (program terminated after Nov 2022 FDA CRL; not HER2 amplification/expression).",
+            "measured_cns_activity": "UNKNOWN — prospective human RANO-BM intracranial ORR uncharacterized",
+            "cns_exposure": "LOW — low preclinical CNS penetration reported; human Kp,uu uncharacterized",
+            "predicted_cns_potential": "UNAVAILABLE — no registered CNS ML model; fixture reference only",
+        },
+    }
 
     def _compute_semantic_similarity(self, query: str, document_text: str) -> float:
         """Computes normalized text token semantic overlap similarity score (0.0 - 1.0)."""
@@ -144,19 +184,42 @@ class SearchEngine:
         return round(len(intersection) / len(q_tokens), 3)
 
     def _search_assets(self, parsed: ParsedSearchQuery, raw_query: str) -> List[SearchResultItem]:
-        """Executes Asset search matching structured constraints and semantic terms."""
+        matched, _ = self._search_assets_with_exclusions(parsed, raw_query)
+        return matched
+
+    def _search_assets_with_exclusions(
+        self,
+        parsed: ParsedSearchQuery,
+        raw_query: str,
+    ) -> Tuple[List[SearchResultItem], List[SearchResultItem]]:
+        """Executes Asset search matching all structured constraints and recording failure explanations."""
         results: List[SearchResultItem] = []
+        excluded: List[SearchResultItem] = []
+
+        hard_conflict = any(
+            prefix in conflict
+            for conflict in parsed.conflicts
+            for prefix in (
+                "Multiple primary targets",
+                "Conflicting development stages",
+                "Conflicting biomarker criteria",
+                "Conflicting CNS criteria",
+                "Conflicting clinical evidence criteria",
+            )
+        )
 
         for asset in self._assets_cache:
             score = 60.0
             reasons: List[str] = []
+            failed_reasons: List[str] = []
             structured_pass = True
-            doc_text = f"{asset.name} {asset.target} {asset.primary_indication} {asset.modality} {asset.owner} " \
-                       f"{asset.stage} {asset.key_attributes.get('Activity in HER2 mutants', '')}"
+            cap = self._ASSET_BIOMARKER_CAPABILITIES.get(asset.id.lower(), {})
+            doc_text = (
+                f"{asset.name} {asset.target} {asset.primary_indication} {asset.modality} {asset.owner} "
+                f"{asset.stage} {asset.key_attributes.get('Activity in HER2 mutants', '')} "
+                f"{cap.get('biomarker_summary', '')}"
+            )
 
-
-            # Remove structured target terms before calculating free-text relevance.
-            # A target already receives its own structured-match score.
             structured_target_tokens = {
                 token.lower()
                 for constraint in parsed.structured_constraints
@@ -172,7 +235,11 @@ class SearchEngine:
 
             sem_sim = self._compute_semantic_similarity(semantic_query, doc_text)
 
-            # Evaluate structured constraints
+            if hard_conflict:
+                structured_pass = False
+                failed_reasons.extend(parsed.conflicts)
+
+            # Evaluate every structured constraint
             for c in parsed.structured_constraints:
                 val = c.value
                 if c.field == "target":
@@ -181,6 +248,7 @@ class SearchEngine:
                         reasons.append(f"Target matched: {asset.target}")
                     else:
                         structured_pass = False
+                        failed_reasons.append(f"Target mismatch: asset targets {asset.target}, query requires {val}")
                 elif c.field == "disease" or c.field == "indication":
                     val_str = str(val).lower()
                     target_ind = asset.primary_indication.lower()
@@ -195,20 +263,66 @@ class SearchEngine:
                         reasons.append(f"Indication matched: {str(val)}")
                     else:
                         structured_pass = False
-
+                        failed_reasons.append(
+                            f"Disease/indication mismatch: asset primary indication is '{asset.primary_indication}', not {val}"
+                        )
                 elif c.field == "stage":
                     if str(val).upper() in asset.stage.value.upper():
                         score += 10.0
-                        reasons.append(f"Stage matched: {asset.stage}")
+                        reasons.append(f"Stage matched: {asset.stage.value}")
                     else:
                         structured_pass = False
+                        failed_reasons.append(f"Stage mismatch: asset stage is {asset.stage.value}, query requires {val}")
+                elif c.field == "modality":
+                    norm_req = str(val).upper().replace(" ", "_")
+                    norm_asset = asset.modality.value.upper().replace(" ", "_")
+                    if norm_req in norm_asset or norm_asset in norm_req:
+                        score += 5.0
+                        reasons.append(f"Modality matched: {asset.modality.value}")
+                    else:
+                        structured_pass = False
+                        failed_reasons.append(f"Modality mismatch: asset is {asset.modality.value}, query requires {val}")
+                elif c.field == "biomarker":
+                    requested_types = [part.strip() for part in str(val).split("+") if part.strip()]
+                    supported_types = cap.get("biomarkers", set())
+                    missing_types = [req_t for req_t in requested_types if req_t not in supported_types]
+                    if not missing_types and requested_types:
+                        score += 15.0
+                        reasons.append(
+                            f"Biomarker alteration matched ({', '.join(requested_types)}): {cap.get('biomarker_summary', '')}"
+                        )
+                    else:
+                        structured_pass = False
+                        failed_reasons.append(
+                            f"Biomarker mismatch: query requires {', '.join(requested_types)}, whereas asset evidence supports: {cap.get('biomarker_summary', 'unspecified')}"
+                        )
+                elif c.field == "mutation":
+                    req_mut = str(val).lower()
+                    supported_muts = cap.get("mutations", set())
+                    attr_mut = asset.key_attributes.get("Activity in HER2 mutants", "").lower()
+                    if req_mut in supported_muts or (req_mut in attr_mut and "limited" not in attr_mut):
+                        score += 15.0
+                        reasons.append(f"Specific mutation matched: {val}")
+                    else:
+                        structured_pass = False
+                        failed_reasons.append(
+                            f"Mutation mismatch: verified evidence does not establish {val} sensitivity for {asset.name}"
+                        )
                 elif c.field == "cns_active":
                     is_cns = asset.patient_match.cns_metastases_benefit is True
                     if is_cns == bool(val):
                         score += 15.0
-                        reasons.append(f"CNS activity criteria satisfied (Score {asset.biology_profile.cns_potential})")
+                        if is_cns:
+                            reasons.append(
+                                f"Measured CNS activity satisfied: {cap.get('measured_cns_activity', 'CNS benefit supported')}"
+                            )
+                        else:
+                            reasons.append("No CNS activity requirement satisfied")
                     else:
                         structured_pass = False
+                        failed_reasons.append(
+                            f"CNS criterion mismatch: {cap.get('measured_cns_activity', 'CNS metastases benefit is not established')}"
+                        )
                 elif c.field == "clinical_evidence":
                     all_asset_evidence = [
                         *asset.supporting_evidence,
@@ -227,62 +341,75 @@ class SearchEngine:
                         )
                     else:
                         structured_pass = False
+                        failed_reasons.append(
+                            "Clinical evidence mismatch: no clinical-trial source record is catalogued"
+                            if bool(val)
+                            else "Clinical evidence mismatch: asset already has catalogued clinical trials"
+                        )
                 elif c.field == "company" or c.field == "owner":
                     if str(val).lower() in asset.owner.lower():
                         score += 10.0
                         reasons.append(f"Owner matched: {asset.owner}")
                     else:
                         structured_pass = False
+                        failed_reasons.append(f"Owner mismatch: asset owner is {asset.owner}, query requires {val}")
 
-            if not structured_pass:
-                continue
-
-            # Add semantic component
+            # Add semantic component (search relevance only)
             score = min(100.0, score + (sem_sim * 25.0))
 
-            if score >= 50.0:
-                combined_evidence = []
-                seen_evidence_ids = set()
-                for ev in [*asset.supporting_evidence, *asset.contradicting_evidence]:
-                    if ev.id in seen_evidence_ids:
-                        continue
-                    seen_evidence_ids.add(ev.id)
-                    combined_evidence.append(ev)
+            combined_evidence = []
+            seen_evidence_ids = set()
+            for ev in [*asset.supporting_evidence, *asset.contradicting_evidence]:
+                if ev.id in seen_evidence_ids:
+                    continue
+                seen_evidence_ids.add(ev.id)
+                combined_evidence.append(ev)
 
-                ev_items = [
-                    SearchEvidenceProvenance(
-                        evidence_id=ev.id,
-                        evidence_type=ev.source_type,
-                        source_citation=f"[{ev.polarity.value}] {ev.citation or ev.source_ref}",
-                        source_url=ev.url,
-                    )
-                    for ev in combined_evidence
-                ]
-
-                results.append(
-                    SearchResultItem(
-                        id=asset.id,
-                        entity_type=SearchTargetType.ASSET,
-                        title=asset.name,
-                        subtitle=f"{asset.target} | {asset.stage.value} | {asset.owner}",
-                        score=round(score, 1),
-                        semantic_similarity=sem_sim,
-                        structured_match=structured_pass,
-                        match_reasons=reasons or ["Semantic query relevance match"],
-                        attributes={
-                            "target": asset.target,
-                            "stage": asset.stage.value,
-                            "owner": asset.owner,
-                            "primary_indication": asset.primary_indication,
-                            "action": asset.recommendation.action.value,
-                        },
-                        evidence=ev_items,
-                        unknowns=[f"{u.category}: {u.question}" for u in asset.unknowns],
-                    )
+            ev_items = [
+                SearchEvidenceProvenance(
+                    evidence_id=ev.id,
+                    evidence_type=ev.source_type,
+                    source_citation=f"[{ev.polarity.value}] {ev.citation or ev.source_ref}",
+                    source_url=ev.url,
                 )
+                for ev in combined_evidence
+            ]
 
+            item_attrs = {
+                "target": asset.target,
+                "stage": asset.stage.value,
+                "owner": asset.owner,
+                "primary_indication": asset.primary_indication,
+                "action": asset.recommendation.action.value,
+                "biomarker_profile": cap.get("biomarker_summary", ""),
+                "measured_cns_activity": cap.get("measured_cns_activity", "UNKNOWN"),
+                "cns_exposure": cap.get("cns_exposure", "UNKNOWN"),
+                "predicted_cns_potential": cap.get("predicted_cns_potential", "UNAVAILABLE"),
+            }
 
-        return results
+            item = SearchResultItem(
+                id=asset.id,
+                entity_type=SearchTargetType.ASSET,
+                title=asset.name,
+                subtitle=f"{asset.target} | {asset.stage.value} | {asset.owner}",
+                score=round(score, 1) if structured_pass else 0.0,
+                semantic_similarity=sem_sim,
+                structured_match=structured_pass,
+                match_reasons=reasons or ["Semantic query relevance match"],
+                failed_reasons=failed_reasons,
+                attributes=item_attrs,
+                evidence=ev_items,
+                unknowns=[f"{u.category}: {u.question}" for u in asset.unknowns],
+            )
+
+            if not structured_pass:
+                excluded.append(item)
+                continue
+
+            if score >= 50.0:
+                results.append(item)
+
+        return results, excluded
 
     def _search_targets(self, parsed: ParsedSearchQuery, raw_query: str) -> List[SearchResultItem]:
         """Executes Target search in KG nodes."""

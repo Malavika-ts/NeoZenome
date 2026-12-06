@@ -37,6 +37,9 @@ class IntelligenceEvidence(BaseModel):
     source_reference: str
     citation: str | None = None
     observed_at: date | None = None
+    publication_date: date | None = None
+    publicly_known_date: date | None = None
+    evidence_kind: str | None = None
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     epistemic_class: EpistemicClass = EpistemicClass.FACT
     provenance: dict[str, Any] = Field(default_factory=dict)
@@ -297,38 +300,86 @@ def cutoff_valid_knowledge_graph_evidence(
     prediction_cutoff: date,
     knowledge_graph: Any | None,
 ) -> list[IntelligenceEvidence]:
-    """Return public KG relationships only when their evidence provenance predates cutoff."""
+    """Return deduplicated public KG entity relationships whose disclosure dates predate cutoff.
+
+    Undated edge provenance (lacking observation_date, publication_date, and
+    publicly_known_date) is never promoted as cutoff-valid temporal evidence;
+    system ingestion timestamp ``created_at`` is not an evidence date.
+    """
     if knowledge_graph is None:
         return []
     node = knowledge_graph.get_node_by_external_id(f"ASSET:{asset_id.upper()}")
     if node is None:
         return []
     graph = knowledge_graph.get_asset_opportunity_graph(node.id)
-    evidence: list[IntelligenceEvidence] = []
+    deduped: dict[tuple[str, str], tuple[IntelligenceEvidence, list[str]]] = {}
     for relationships in graph.relationships_by_category.values():
         for relationship in relationships:
             for source in relationship.evidence_lineage:
-                if source.created_at.date() > prediction_cutoff:
+                candidate_dates = [
+                    d
+                    for d in (
+                        getattr(source, "publicly_known_date", None),
+                        getattr(source, "publication_date", None),
+                        getattr(source, "observation_date", None),
+                    )
+                    if d is not None
+                ]
+                if not candidate_dates:
+                    # Undated evidence must not qualify as cutoff-valid temporal evidence.
                     continue
-                evidence.append(
-                    IntelligenceEvidence(
-                        evidence_id=str(source.evidence_id),
-                        source_type=f"KNOWLEDGE_GRAPH:{relationship.relationship_category}",
-                        source_reference=source.source_document_id or str(source.evidence_id),
-                        citation=source.source_citation,
-                        confidence=(
-                            source.confidence
-                            if "confidence" in source.model_fields_set
+                effective_date = max(candidate_dates)
+                if effective_date > prediction_cutoff:
+                    continue
+                source_ref = source.source_document_id or source.source_citation or str(source.evidence_id)
+                dedup_key = (source_ref, source.source_citation)
+                rel_type = relationship.relationship_type.value
+                if dedup_key in deduped:
+                    existing_ev, rel_types = deduped[dedup_key]
+                    if rel_type not in rel_types:
+                        rel_types.append(rel_type)
+                    existing_ev.provenance["relationship_types"] = rel_types
+                    continue
+                rel_types = [rel_type]
+                ev = IntelligenceEvidence(
+                    evidence_id=str(source.evidence_id),
+                    source_type=f"KNOWLEDGE_GRAPH:{relationship.relationship_category}",
+                    source_reference=source.source_document_id or str(source.evidence_id),
+                    citation=source.source_citation,
+                    observed_at=getattr(source, "observation_date", None),
+                    publication_date=getattr(source, "publication_date", None),
+                    publicly_known_date=getattr(source, "publicly_known_date", None),
+                    evidence_kind="entity_relationship",
+                    confidence=(
+                        source.confidence
+                        if "confidence" in source.model_fields_set
+                        else None
+                    ),
+                    epistemic_class=EpistemicClass.FACT,
+                    provenance={
+                        "tenant_scope": "public_canonical_knowledge_graph",
+                        "evidence_kind": "entity_relationship",
+                        "relationship_type": rel_type,
+                        "relationship_types": rel_types,
+                        "edge_id": str(relationship.edge_id),
+                        "polarity": source.polarity,
+                        "observation_date": (
+                            source.observation_date.isoformat()
+                            if getattr(source, "observation_date", None)
                             else None
                         ),
-                        epistemic_class=EpistemicClass.FACT,
-                        provenance={
-                            "tenant_scope": "public_canonical_knowledge_graph",
-                            "relationship_type": relationship.relationship_type.value,
-                            "edge_id": str(relationship.edge_id),
-                            "polarity": source.polarity,
-                            "available_at": source.created_at.isoformat(),
-                        },
-                    )
+                        "publication_date": (
+                            source.publication_date.isoformat()
+                            if getattr(source, "publication_date", None)
+                            else None
+                        ),
+                        "publicly_known_date": (
+                            source.publicly_known_date.isoformat()
+                            if getattr(source, "publicly_known_date", None)
+                            else None
+                        ),
+                        "record_created_at": source.created_at.isoformat(),
+                    },
                 )
-    return evidence
+                deduped[dedup_key] = (ev, rel_types)
+    return [ev for ev, _ in deduped.values()]

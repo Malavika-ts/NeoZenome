@@ -31,6 +31,9 @@ class WhyResult(BaseModel):
     supporting_evidence: list[str] = Field(default_factory=list)
     contradictory_evidence: list[str] = Field(default_factory=list)
     unknowns: list[str] = Field(default_factory=list)
+    missing_critical_signals: list[str] = Field(default_factory=list)
+    score_explanation: str | None = None
+    confidence_provenance: str | None = None
     ml_contributors: list[WhyTraceContribution] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
     evidence_gaps: list[str] = Field(default_factory=list)
@@ -141,6 +144,9 @@ class WhyEngine:
             supporting_evidence=supporting_evidence[:25],
             contradictory_evidence=contradictory_evidence[:25],
             unknowns=unknowns[:25],
+            missing_critical_signals=decision_result.missing_critical_signals,
+            score_explanation=decision_result.score_explanation,
+            confidence_provenance=decision_result.confidence_provenance,
             ml_contributors=ml_contributors,
             assumptions=assumptions[:15],
             evidence_gaps=evidence_gaps[:15],
@@ -331,17 +337,18 @@ class WhyEngine:
     ) -> str:
         positive = ", ".join(decision_result.positive_drivers[:3]) if decision_result.positive_drivers else "no explicit positive driver"
         negative = ", ".join(decision_result.negative_drivers[:3]) if decision_result.negative_drivers else "no explicit negative driver"
+        score_note = f" {decision_result.score_explanation}" if decision_result.score_explanation else ""
         if decision_result.decision == DecisionAction.INSUFFICIENT_EVIDENCE:
             return (
                 f"{decision_result.decision.value} because critical evidence is missing or materially uncertain: "
                 f"{'; '.join(evidence_gaps) if evidence_gaps else 'insufficient evidence'}; "
                 f"supporting evidence={len(supporting_evidence)}, contradictory evidence={len(contradictory_evidence)}, "
-                f"unknowns={len(unknowns)}."
+                f"unknowns={len(unknowns)}.{score_note}"
             )
         return (
             f"{decision_result.decision.value} driven by {positive} and tempered by {negative}. "
             f"Supporting evidence references={len(supporting_evidence)}, contradictory evidence references={len(contradictory_evidence)}, "
-            f"unknowns={len(unknowns)}, evidence gaps={len(evidence_gaps)}."
+            f"unknowns={len(unknowns)}, evidence gaps={len(evidence_gaps)}.{score_note}"
         )
 
 

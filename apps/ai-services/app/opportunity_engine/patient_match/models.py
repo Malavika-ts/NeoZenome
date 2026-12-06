@@ -173,6 +173,10 @@ class PatientMatchScenarioResponse(BaseModel):
     best_matched_asset: AssetPatientMatchProfile
     ranked_candidates: List[CandidateAssetMatchRank] = Field(default_factory=list)
     interpretation: str
+    algorithm_type: str = Field(
+        default="DETERMINISTIC_WEIGHTED_PROFILE_CONCORDANCE",
+        description="Distinguishes deterministic keyword concordance from calibrated ML prediction.",
+    )
     disclaimer: str = Field(default=POPULATION_INTELLIGENCE_DISCLAIMER)
     evaluated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

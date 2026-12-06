@@ -231,4 +231,46 @@ describe("Backtest workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run backtest" }));
     expect(await screen.findByText("Backtest unavailable.")).toBeTruthy();
   });
+
+  it("loads metadata sensible defaults and prevents impossible pre-existence cutoffs", async () => {
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      if (String(input) === "/api/assets") {
+        return Promise.resolve(
+          jsonResponse({ assets: [{ id: "zongertinib", name: "Zongertinib" }] }),
+        );
+      }
+      if (String(input) === "/api/backtest/metadata") {
+        return Promise.resolve(
+          jsonResponse({
+            default_cutoff: "2022-01-01",
+            default_window_end: "2024-01-01",
+            validation_mode: "FIXTURE_BACKED_TEMPORAL_INTEGRATION",
+            assets: [
+              {
+                asset_id: "zongertinib",
+                asset_name: "Zongertinib",
+                earliest_existence_date: "2019-12-11",
+                earliest_clinical_date: "2021-05-14",
+                recommended_default_cutoff: "2022-01-01",
+                recommended_window_end: "2024-01-01",
+                existence_basis: "WO2021/116114 patent priority (2019-12-11)",
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(response));
+    });
+
+    render(<BacktestView />);
+    expect(await screen.findByText(/valid cutoffs on or after 2019-12-11/i)).toBeTruthy();
+    const cutoffInput = screen.getByLabelText("Prediction cutoff") as HTMLInputElement;
+    expect(cutoffInput.value).toBe("2022-01-01");
+
+    fireEvent.change(cutoffInput, { target: { value: "2007-12-22" } });
+    fireEvent.click(screen.getByRole("button", { name: "Run backtest" }));
+    expect(
+      await screen.findByText(/predates earliest historical asset existence \(2019-12-11\)/i),
+    ).toBeTruthy();
+  });
 });

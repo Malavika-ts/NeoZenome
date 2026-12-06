@@ -173,7 +173,8 @@ describe("PatientMatch workspace", () => {
     expect(
       screen.getByText(/Not returned by the PatientMatch intelligence API/),
     ).toBeTruthy();
-    expect(screen.getByText(/not separate matching inputs/)).toBeTruthy();
+    expect(screen.getByText(/All 10 cohort fields/i)).toBeTruthy();
+    expect(screen.queryByText(/not separate matching inputs/)).toBeNull();
     await waitFor(() => {
       const post = vi
         .mocked(fetch)
@@ -269,5 +270,50 @@ describe("PatientMatch workspace", () => {
     expect(
       screen.getByText("Intelligence confidence:").parentElement?.textContent,
     ).toContain("UNKNOWN");
+  });
+
+  it("renders matched, conflicting, and unassessed field influence breakdown", async () => {
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      if (String(input) === "/api/patient-match/scenario") {
+        return Promise.resolve(
+          jsonResponse({
+            ...scenario,
+            algorithm_type: "DETERMINISTIC_WEIGHTED_PROFILE_CONCORDANCE",
+            ranked_candidates: [
+              {
+                ...scenario.ranked_candidates[0],
+                matched_criteria: ["Mutation: profile concordance (100%)"],
+                conflicting_criteria: ["Amplification: no clear profile concordance"],
+                not_assessed_criteria: ["Expression: unavailable in population profile"],
+                score_coverage: 0.75,
+              },
+            ],
+          }),
+        );
+      }
+      if (String(input) === "/api/patient-match/intelligence/asset-a") {
+        return Promise.resolve(jsonResponse(intelligence));
+      }
+      return Promise.resolve(new Response("not found", { status: 404 }));
+    });
+
+    render(<PatientMatchView />);
+    fireEvent.change(screen.getByLabelText("Mutation"), {
+      target: { value: "HER2 L755S" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Rank populations" }));
+
+    expect(
+      await screen.findByText("Mutation: profile concordance (100%)"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Amplification: no clear profile concordance"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Expression: unavailable in population profile"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Evaluated weight coverage:").parentElement?.textContent,
+    ).toContain("75%");
   });
 });

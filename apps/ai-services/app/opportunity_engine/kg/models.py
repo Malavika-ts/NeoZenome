@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
@@ -130,6 +130,9 @@ class EdgeEvidenceProvenance(BaseModel):
     source_url: Optional[str] = None
     source_document_id: Optional[str] = None
     polarity: str = "SUPPORTING"  # SUPPORTING, CONTRADICTING, NEUTRAL
+    observation_date: Optional[date] = None
+    publication_date: Optional[date] = None
+    publicly_known_date: Optional[date] = None
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

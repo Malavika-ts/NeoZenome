@@ -47,6 +47,13 @@ interface DimensionComparison {
 interface CompareResponse {
   evaluation_cutoff: string;
   asset_ids: string[];
+  overall_winner_asset_id?: string | null;
+  overall_winner_status?:
+    | "REQUIREMENTS_NOT_MET"
+    | "WINNER_IDENTIFIED"
+    | "NOT_DISTINGUISHABLE";
+  overall_comparison_explanation?: string;
+  confidence_semantics?: Record<string, string>;
   dimensions: DimensionComparison[];
 }
 
@@ -336,154 +343,196 @@ export function CompareView({
         )}
         {result && (
           <section aria-label="Comparison results" className="mt-5 space-y-4">
-            <p className="text-sm text-slate-600">
-              Evaluation cutoff: <strong>{result.evaluation_cutoff}</strong> ·
-              Assets: {result.asset_ids.join(", ")}
-            </p>
-            {visibleDimensions.map((dimension) => (
-              <article
-                key={dimension.dimension}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                  <div>
-                    <h2 className="font-bold capitalize text-slate-900">
-                      {dimension.dimension}
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-700">
-                      {dimension.explanation}
-                    </p>
-                    {dimension.differentiator && (
-                      <p className="mt-1 text-sm">
-                        <strong>Backend differentiator:</strong>{" "}
-                        {dimension.differentiator}
-                      </p>
-                    )}
-                  </div>
-                  <div className="text-right text-xs">
-                    <p className="font-semibold">
-                      Backend outcome:{" "}
-                      {dimension.winner_status.replaceAll("_", " ")}
-                    </p>
-                    <p>
-                      Winner:{" "}
-                      {dimension.winner_asset_id ?? "UNKNOWN / NONE IDENTIFIED"}
-                    </p>
-                    <p>
-                      Confidence:{" "}
-                      {dimension.confidence === null
-                        ? "UNKNOWN"
-                        : `${Math.round(dimension.confidence * 100)}%`}
-                    </p>
-                  </div>
-                </div>
-                <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Side-by-side metrics (each asset retains its own evidence
-                  state)
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-slate-700">
+                  Evaluation cutoff: <strong>{result.evaluation_cutoff}</strong>{" "}
+                  · Assets: {result.asset_ids.join(", ")}
                 </p>
-                <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  {dimension.normalized_comparison.map((assetResult) => {
-                    const asset = assets.find(
-                      (item) => item.id === assetResult.asset_id,
-                    );
-                    return (
-                      <section
-                        key={assetResult.asset_id}
-                        className="rounded-lg border border-slate-200 bg-slate-50 p-3"
-                      >
-                        <h3 className="font-semibold text-slate-900">
-                          {asset?.name ?? assetResult.asset_id}
-                        </h3>
-                        {assetResult.metrics.map((metric, index) => (
-                          <div
-                            key={`${metric.metric}-${index}`}
-                            className="mt-3 border-t border-slate-200 pt-2"
-                          >
-                            <p className="text-sm font-medium">
-                              {metric.metric.replaceAll("_", " ")}
-                            </p>
-                            <p className="mt-1 text-xs">
-                              <strong>Value:</strong>{" "}
-                              {display(metric.raw_value)}
-                            </p>
-                            <p className="text-xs">
-                              <strong>Evidence state:</strong>{" "}
-                              {metric.status.replaceAll("_", " ")}
-                            </p>
-                            <p className="text-xs">
-                              <strong>Confidence:</strong>{" "}
-                              {metric.confidence === null
-                                ? "UNKNOWN"
-                                : `${Math.round(metric.confidence * 100)}%`}
-                            </p>
-                            <p className="text-xs">
-                              <strong>Evidence maturity:</strong>{" "}
-                              {metric.epistemic_class || "UNKNOWN"}
-                            </p>
-                            {metric.rationale && (
-                              <p className="mt-1 text-xs text-slate-700">
-                                {metric.rationale}
-                              </p>
-                            )}
-                            {metric.unknowns.length > 0 && (
-                              <ul className="mt-1 list-disc pl-4 text-xs text-amber-900">
-                                {metric.unknowns.map((unknown, i) => (
-                                  <li key={`${i}-${unknown}`}>{unknown}</li>
-                                ))}
-                              </ul>
-                            )}
-                            <details className="mt-2 text-xs">
-                              <summary className="cursor-pointer font-semibold">
-                                Evidence & provenance
-                              </summary>
-                              <div className="mt-2 space-y-2">
-                                <EvidenceList
-                                  items={metric.supporting_evidence}
-                                />
-                                <p>
-                                  <strong>Provenance:</strong>{" "}
-                                  {Object.keys(metric.provenance).length
-                                    ? display(metric.provenance)
-                                    : "UNKNOWN"}
-                                </p>
-                                {Object.keys(asRecord(metric.source_output))
-                                  .length > 0 && (
-                                  <p>
-                                    <strong>Source output:</strong>{" "}
-                                    {display(metric.source_output)}
-                                  </p>
-                                )}
-                              </div>
-                            </details>
-                          </div>
-                        ))}
-                      </section>
-                    );
-                  })}
-                </div>
-                <div className="mt-3 grid gap-3 md:grid-cols-2">
-                  <div>
-                    <h3 className="text-xs font-semibold">
-                      Dimension supporting evidence
-                    </h3>
-                    <EvidenceList items={dimension.supporting_evidence} />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-semibold">
-                      Contradictory evidence
-                    </h3>
-                    <EvidenceList items={dimension.contradictory_evidence} />
-                  </div>
-                </div>
-                {dimension.unknowns.length > 0 && (
-                  <ul className="mt-3 list-disc rounded bg-amber-50 p-3 pl-7 text-xs text-amber-950">
-                    {dimension.unknowns.map((unknown, index) => (
-                      <li key={`${index}-${unknown}`}>{unknown}</li>
-                    ))}
-                  </ul>
+                {result.overall_winner_status && (
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      result.overall_winner_status === "WINNER_IDENTIFIED"
+                        ? "bg-emerald-100 text-emerald-900"
+                        : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    Overall status:{" "}
+                    {result.overall_winner_status.replaceAll("_", " ")}
+                  </span>
                 )}
-              </article>
-            ))}
+              </div>
+              {result.overall_comparison_explanation && (
+                <p className="mt-2 text-xs text-slate-700">
+                  {result.overall_comparison_explanation}
+                </p>
+              )}
+              {result.confidence_semantics && (
+                <p className="mt-1 text-xs text-slate-500">
+                  Confidence note: {result.confidence_semantics.metric_confidence}{" "}
+                  {result.confidence_semantics.comparison_confidence}
+                </p>
+              )}
+            </div>
+            {visibleDimensions.map((dimension) => {
+              const dedupDimensionUnknowns = Array.from(
+                new Set(dimension.unknowns),
+              );
+              return (
+                <article
+                  key={dimension.dimension}
+                  className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                    <div>
+                      <h2 className="font-bold capitalize text-slate-900">
+                        {dimension.dimension}
+                      </h2>
+                      <p className="mt-1 text-sm text-slate-700">
+                        {dimension.explanation}
+                      </p>
+                      {dimension.differentiator && (
+                        <p className="mt-1 text-sm">
+                          <strong>Backend differentiator:</strong>{" "}
+                          {dimension.differentiator}
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-right text-xs">
+                      <p className="font-semibold">
+                        Backend outcome:{" "}
+                        {dimension.winner_status.replaceAll("_", " ")}
+                      </p>
+                      <p>
+                        Winner:{" "}
+                        {dimension.winner_asset_id ?? "UNKNOWN / NONE IDENTIFIED"}
+                      </p>
+                      <p>
+                        Comparison confidence:{" "}
+                        {dimension.confidence === null
+                          ? "UNKNOWN"
+                          : `${Math.round(dimension.confidence * 100)}%`}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Side-by-side metrics (each asset retains its own evidence
+                    state)
+                  </p>
+                  <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {dimension.normalized_comparison.map((assetResult) => {
+                      const asset = assets.find(
+                        (item) => item.id === assetResult.asset_id,
+                      );
+                      return (
+                        <section
+                          key={assetResult.asset_id}
+                          className="rounded-lg border border-slate-200 bg-slate-50 p-3"
+                        >
+                          <h3 className="font-semibold text-slate-900">
+                            {asset?.name ?? assetResult.asset_id}
+                          </h3>
+                          {assetResult.metrics.map((metric, index) => (
+                            <div
+                              key={`${metric.metric}-${index}`}
+                              className="mt-3 border-t border-slate-200 pt-2"
+                            >
+                              <p className="text-sm font-medium">
+                                {metric.metric.replaceAll("_", " ")}
+                              </p>
+                              <p className="mt-1 text-xs">
+                                <strong>Value:</strong>{" "}
+                                {display(metric.raw_value)}
+                              </p>
+                              <p className="text-xs">
+                                <strong>Evidence state:</strong>{" "}
+                                {metric.status.replaceAll("_", " ")}
+                              </p>
+                              <p className="text-xs">
+                                <strong>Metric confidence:</strong>{" "}
+                                {metric.confidence === null
+                                  ? "UNKNOWN"
+                                  : `${Math.round(metric.confidence * 100)}%`}
+                              </p>
+                              <p className="text-xs">
+                                <strong>Evidence maturity:</strong>{" "}
+                                {metric.epistemic_class || "UNKNOWN"}
+                              </p>
+                              {metric.rationale && (
+                                <p className="mt-1 text-xs text-slate-700">
+                                  {metric.rationale}
+                                </p>
+                              )}
+                              {metric.unknowns.length > 0 && (
+                                <ul className="mt-1 list-disc pl-4 text-xs text-amber-900">
+                                  {Array.from(new Set(metric.unknowns)).map(
+                                    (unknown, i) => (
+                                      <li key={`${i}-${unknown}`}>{unknown}</li>
+                                    ),
+                                  )}
+                                </ul>
+                              )}
+                              <details className="mt-2 text-xs">
+                                <summary className="cursor-pointer font-semibold">
+                                  Evidence &amp; provenance
+                                </summary>
+                                <div className="mt-2 space-y-2">
+                                  <EvidenceList
+                                    items={metric.supporting_evidence}
+                                  />
+                                  <p>
+                                    <strong>Provenance:</strong>{" "}
+                                    {Object.keys(metric.provenance).length
+                                      ? display(metric.provenance)
+                                      : "UNKNOWN"}
+                                  </p>
+                                  {Object.keys(asRecord(metric.source_output))
+                                    .length > 0 && (
+                                    <details className="rounded bg-white p-2">
+                                      <summary className="cursor-pointer font-medium text-slate-600">
+                                        Raw source output JSON
+                                      </summary>
+                                      <pre className="mt-1 whitespace-pre-wrap break-words text-[11px] text-slate-600">
+                                        {JSON.stringify(
+                                          metric.source_output,
+                                          null,
+                                          2,
+                                        )}
+                                      </pre>
+                                    </details>
+                                  )}
+                                </div>
+                              </details>
+                            </div>
+                          ))}
+                        </section>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-3 grid gap-3 md:grid-cols-2">
+                    <div>
+                      <h3 className="text-xs font-semibold">
+                        Dimension supporting evidence
+                      </h3>
+                      <EvidenceList items={dimension.supporting_evidence} />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-semibold">
+                        Contradictory evidence
+                      </h3>
+                      <EvidenceList items={dimension.contradictory_evidence} />
+                    </div>
+                  </div>
+                  {dedupDimensionUnknowns.length > 0 && (
+                    <ul className="mt-3 list-disc rounded bg-amber-50 p-3 pl-7 text-xs text-amber-950">
+                      {dedupDimensionUnknowns.map((unknown, index) => (
+                        <li key={`${index}-${unknown}`}>{unknown}</li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              );
+            })}
           </section>
         )}
       </div>

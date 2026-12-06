@@ -453,4 +453,54 @@ describe("Discover workspace", () => {
     expect(document.querySelector('a[download="discover-query-1.json"]')).toBeNull();
     await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith(blobUrl));
   });
+
+  it("renders unsupported criteria, conflicts, biomarker/CNS details, and excluded candidate reasons", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse({
+        ...discoverResult,
+        unsupported_criteria: ["ic50 potency ranking (unsupported numerical assay filter)"],
+        conflicts: ["Conflicting stage filters: Phase 1 vs Approved"],
+        candidates: [
+          {
+            ...discoverResult.candidates[0],
+            clinical_evidence_status: "AVAILABLE",
+            attributes: {
+              target: "HER2",
+              biomarker_profile: "HER2_MUTATION, HER2_EXON20_INSERTION",
+              measured_cns_activity: "LIMITED",
+              cns_exposure: "LIMITED",
+              predicted_cns_potential: "UNAVAILABLE",
+            },
+          },
+        ],
+        excluded_candidates: [
+          {
+            asset_id: "tucatinib",
+            name: "Tucatinib",
+            failed_reasons: ["No HER2_MUTATION activity recorded"],
+            matched_reasons: ["Matched target HER2"],
+          },
+        ],
+      }),
+    );
+
+    render(<DiscoverView />);
+    fireEvent.change(screen.getByLabelText("Opportunity query"), {
+      target: { value: "HER2-mutant Phase 1 approved sorted by IC50" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(
+      await screen.findByText(/ic50 potency ranking/i),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Conflicting stage filters: Phase 1 vs Approved/i),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("HER2_MUTATION, HER2_EXON20_INSERTION"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/No HER2_MUTATION activity recorded/i),
+    ).toBeTruthy();
+  });
 });

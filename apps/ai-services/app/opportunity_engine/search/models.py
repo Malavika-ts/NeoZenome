@@ -250,6 +250,8 @@ class ParsedSearchQuery(BaseModel):
     semantic_intent: str = ""
     structured_constraints: List[StructuredConstraint] = Field(default_factory=list)
     extracted_entities: Dict[str, List[str]] = Field(default_factory=dict)
+    unsupported_criteria: List[str] = Field(default_factory=list)
+    conflicts: List[str] = Field(default_factory=list)
     is_validated: bool = False
     validation_errors: List[str] = Field(default_factory=list)
 
@@ -304,6 +306,7 @@ class SearchResultItem(BaseModel):
     semantic_similarity: Optional[float] = None
     structured_match: bool = True
     match_reasons: List[str] = Field(default_factory=list)
+    failed_reasons: List[str] = Field(default_factory=list)
     attributes: Dict[str, Any] = Field(default_factory=dict)
     evidence: List[SearchEvidenceProvenance] = Field(default_factory=list)
     unknowns: List[str] = Field(default_factory=list)
@@ -322,5 +325,6 @@ class SearchExecutionResult(BaseModel):
     total_matches: int
     returned_count: int
     items: List[SearchResultItem]
+    excluded_items: List[SearchResultItem] = Field(default_factory=list)
     execution_time_ms: float
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

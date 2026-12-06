@@ -560,4 +560,72 @@ describe("Opportunities workspace", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByText("Opportunity data is unavailable.")).toBeTruthy();
   });
+
+  it("maps canonical assets without placing approved corporate assets under Academic or Unclassified", async () => {
+    const canonicalAssets = [
+      { id: "zongertinib", name: "Zongertinib", target: "HER2", stage: "Approved" },
+      { id: "tucatinib", name: "Tucatinib", target: "HER2", stage: "Approved" },
+      { id: "neratinib", name: "Neratinib", target: "HER2", stage: "Approved" },
+      { id: "poziotinib", name: "Poziotinib", target: "HER2", stage: "Terminated" },
+    ];
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path === "/api/assets") {
+        return Promise.resolve(jsonResponse({ assets: canonicalAssets }));
+      }
+      const assetId = path.split("/")[3] ?? "";
+      return Promise.resolve(
+        jsonResponse(
+          evaluation(
+            "INSUFFICIENT_EVIDENCE",
+            {
+              decision: {
+                decision: "INSUFFICIENT_EVIDENCE",
+                priority: "P4",
+                score: 0.0,
+                confidence: 0.2,
+                score_explanation:
+                  "Score clamped to 0.0: 7 missing signals incurred -84.0 unknown penalties.",
+                confidence_provenance:
+                  "Policy heuristic confidence computed from 3 supplied signal confidences.",
+                unknowns: ["Missing critical signal: licensing"],
+                supporting_evidence: [],
+                contradictory_evidence: [],
+                policy_name: "phase_11_master_decision_policy",
+                policy_version: "v1.0",
+                model_versions: {},
+                feature_versions: {},
+                evaluation_cutoff: "2026-12-06",
+              },
+              licensing: {
+                status: "AVAILABLE",
+                data: {
+                  academic_origin: null,
+                  licensing_status: "NO_PUBLIC_LICENSING_SIGNAL",
+                  licensing_status_verified: true,
+                },
+              },
+            },
+            assetId,
+          ),
+        ),
+      );
+    });
+
+    renderView();
+    expect(
+      await screen.findByRole("heading", { name: "Zongertinib" }),
+    ).toBeTruthy();
+    expect(screen.getByTestId("category-filter-academic").textContent).toBe(
+      "Academic (0)",
+    );
+    expect(screen.getByTestId("category-filter-unclassified").textContent).toBe(
+      "Unclassified (0)",
+    );
+    expect(
+      screen.getByTestId("category-filter-insufficient-evidence").textContent,
+    ).toBe("Insufficient Evidence (4)");
+    expect(screen.getAllByText("Approved Asset")).toHaveLength(3);
+    expect(screen.getAllByText(/Score clamped to 0\.0/i).length).toBeGreaterThan(0);
+  });
 });

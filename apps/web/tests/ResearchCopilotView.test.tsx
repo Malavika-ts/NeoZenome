@@ -123,4 +123,46 @@ describe("Research Copilot workspace", () => {
     );
     expect(screen.queryByRole("heading", { name: "Answer" })).toBeNull();
   });
+
+  it("displays awaiting configuration banner with required env vars when unconfigured", async () => {
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      if (String(input) === "/api/assets") {
+        return Promise.resolve(
+          jsonResponse({
+            assets: [{ id: "canonical-asset", name: "Asset A" }],
+          }),
+        );
+      }
+      if (String(input) === "/api/research/copilot") {
+        return Promise.resolve(
+          jsonResponse({
+            status: "AWAITING_CONFIGURATION",
+            provider_host: null,
+            model: null,
+            timeout_seconds: 30,
+            required_env_vars: [
+              "RESEARCH_LLM_BASE_URL",
+              "RESEARCH_LLM_MODEL",
+              "RESEARCH_LLM_API_KEY",
+            ],
+            missing_env_vars: [
+              "RESEARCH_LLM_BASE_URL",
+              "RESEARCH_LLM_MODEL",
+            ],
+            detail:
+              "Research Copilot is awaiting configuration. Set server environment variable(s): RESEARCH_LLM_BASE_URL, RESEARCH_LLM_MODEL.",
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}, 503));
+    });
+
+    render(<ResearchCopilotView />);
+    expect(await screen.findByText("Awaiting configuration")).toBeTruthy();
+    expect(
+      screen.getByText(
+        /RESEARCH_LLM_BASE_URL, RESEARCH_LLM_MODEL, RESEARCH_LLM_API_KEY/i,
+      ),
+    ).toBeTruthy();
+  });
 });

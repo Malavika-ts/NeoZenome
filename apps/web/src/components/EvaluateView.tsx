@@ -582,13 +582,24 @@ export function EvaluateView() {
                     />
                   </div>
                 </div>
-                <div className="min-w-52 rounded-lg bg-slate-900 p-4 text-white">
+                <div className="min-w-52 max-w-sm rounded-lg bg-slate-900 p-4 text-white">
                   <p className="text-xs uppercase tracking-wide text-slate-300">
                     Recommendation
                   </p>
                   <p className="mt-1 text-xl font-bold">{decisionValue}</p>
                   <p className="mt-2 text-sm">Priority: {decisionPriority}</p>
+                  <p className="text-sm">
+                    Score:{" "}
+                    {typeof evaluation.decision.score === "number"
+                      ? `${evaluation.decision.score} / 100`
+                      : "UNKNOWN"}
+                  </p>
                   <p className="text-sm">Confidence: {decisionConfidence}</p>
+                  {typeof evaluation.decision.score_explanation === "string" && (
+                    <p className="mt-2 text-xs text-slate-300">
+                      {evaluation.decision.score_explanation}
+                    </p>
+                  )}
                   <button
                     type="button"
                     onClick={showWhy}
@@ -1006,7 +1017,11 @@ function JsonValue({
   onScoreClick?: () => void;
 }): React.ReactElement {
   if (value === null || value === undefined || value === "") {
-    return <span className="text-amber-800">UNKNOWN</span>;
+    return depth > 0 ? (
+      <span className="italic text-slate-500">Not provided</span>
+    ) : (
+      <span className="text-amber-800">UNKNOWN</span>
+    );
   }
   if (Array.isArray(value)) {
     if (!value.length)

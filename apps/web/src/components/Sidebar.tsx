@@ -33,6 +33,10 @@ export function Sidebar({ activeSection, onSelectSection }: SidebarProps) {
       router.push(id === "research" ? "/research" : "/reports");
       return;
     }
+    if (id === "compare") {
+      router.push("/compare");
+      return;
+    }
 
     if (id === "evidence") {
       if (pathname !== "/evaluate") {

@@ -216,13 +216,27 @@ class CNSIntelligenceEngine:
             )
             if item.tenant_id in (None, tenant_id)
         ]
-        admissible = [
+        raw_admissible = [
             item
             for item in all_observations
             if item.observation_date is not None
             and item.observation_date <= prediction_cutoff
         ]
-        excluded = [item for item in all_observations if item not in admissible]
+        seen_obs_keys: set[tuple[Any, ...]] = set()
+        admissible: List[RawCNSObservation] = []
+        for item in raw_admissible:
+            dedup_key = (
+                item.asset_id.lower(),
+                item.parameter_type.value,
+                item.observation_date,
+                item.source_citation,
+                item.normalized_value,
+            )
+            if dedup_key in seen_obs_keys:
+                continue
+            seen_obs_keys.add(dedup_key)
+            admissible.append(item)
+        excluded = [item for item in all_observations if item not in raw_admissible]
 
         def observation_evidence(item: RawCNSObservation) -> IntelligenceEvidence:
             return IntelligenceEvidence(
@@ -231,12 +245,14 @@ class CNSIntelligenceEngine:
                 source_reference=item.pmid or item.nct_id or str(item.id),
                 citation=item.source_citation,
                 observed_at=item.observation_date,
+                evidence_kind="dated_cns_observation",
                 confidence=(
                     item.confidence if "confidence" in item.model_fields_set else None
                 ),
                 epistemic_class=EpistemicClass.FACT,
                 provenance={
                     "asset_id": item.asset_id,
+                    "evidence_kind": "dated_cns_observation",
                     "parameter_type": item.parameter_type.value,
                     "species": item.species.value,
                     "experimental_condition": item.experimental_condition,

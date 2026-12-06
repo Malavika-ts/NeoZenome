@@ -11,9 +11,18 @@ import { AssetIntelligencePanel } from "./AssetIntelligencePanel";
 import { useAuthSession } from "./Providers";
 
 interface DiscoverFilter {
-  field: string;  operator: string;
+  field: string;
+  operator: string;
   value: string | number | boolean | string[] | number[];
   source_span?: string | null;
+}
+
+interface ExcludedDiscoverCandidate {
+  asset_id: string;
+  name: string;
+  failed_reasons: string[];
+  matched_reasons: string[];
+  attributes?: Record<string, string>;
 }
 
 interface DiscoverCandidate {
@@ -37,6 +46,7 @@ interface DiscoverCandidate {
     source_url: string | null;
   }>;
   evidence_status: string;
+  clinical_evidence_status?: string;
   attributes?: Record<string, string>;
   unknowns: string[];
 }
@@ -49,7 +59,10 @@ interface DiscoverResult {
   status: "AVAILABLE" | "UNAVAILABLE";
   parsed_intent: { target_type: string; entities: Record<string, string[]> };
   filters: DiscoverFilter[];
+  unsupported_criteria?: string[];
+  conflicts?: string[];
   candidates: DiscoverCandidate[];
+  excluded_candidates?: ExcludedDiscoverCandidate[];
   ranking_status: string;
   ml_ranking_status: string;
   unknowns: string[];
@@ -107,6 +120,9 @@ function isDiscoverResult(payload: unknown): payload is DiscoverResult {
     typeof payload.ranking_status !== "string" ||
     typeof payload.ml_ranking_status !== "string" ||
     !isStringArray(payload.unknowns) ||
+    (payload.unsupported_criteria !== undefined &&
+      !isStringArray(payload.unsupported_criteria)) ||
+    (payload.conflicts !== undefined && !isStringArray(payload.conflicts)) ||
     (payload.tenant_id !== null && typeof payload.tenant_id !== "string") ||
     (payload.evaluation_cutoff !== null &&
       typeof payload.evaluation_cutoff !== "string")
@@ -145,6 +161,8 @@ function isDiscoverResult(payload: unknown): payload is DiscoverResult {
       !isStringArray(candidate.reasons) ||
       !Array.isArray(candidate.evidence) ||
       typeof candidate.evidence_status !== "string" ||
+      (candidate.clinical_evidence_status !== undefined &&
+        typeof candidate.clinical_evidence_status !== "string") ||
       (candidate.attributes !== undefined &&
         (!isRecord(candidate.attributes) ||
           !Object.values(candidate.attributes).every(
@@ -164,7 +182,18 @@ function isDiscoverResult(payload: unknown): payload is DiscoverResult {
           typeof evidence.source_url === "string"),
     );
   });
-  return validFilters && validCandidates;
+  const validExcluded =
+    payload.excluded_candidates === undefined ||
+    (Array.isArray(payload.excluded_candidates) &&
+      payload.excluded_candidates.every(
+        (item) =>
+          isRecord(item) &&
+          typeof item.asset_id === "string" &&
+          typeof item.name === "string" &&
+          isStringArray(item.failed_reasons) &&
+          isStringArray(item.matched_reasons),
+      ));
+  return validFilters && validCandidates && validExcluded;
 }
 
 function parseDiscoverResult(payload: unknown): DiscoverResult {
@@ -673,11 +702,36 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                   </p>
                 )}
               </div>
+              {result.unsupported_criteria &&
+                result.unsupported_criteria.length > 0 && (
+                  <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-900">
+                      Unsupported query criteria
+                    </h3>
+                    <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-amber-900">
+                      {result.unsupported_criteria.map((criterion, index) => (
+                        <li key={index}>{criterion}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              {result.conflicts && result.conflicts.length > 0 && (
+                <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-red-900">
+                    Conflicting constraints detected
+                  </h3>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-red-900">
+                    {result.conflicts.map((conflict, index) => (
+                      <li key={index}>{conflict}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <p className="mt-3 text-xs text-slate-500">
                 Ranking: {result.ranking_status.replaceAll("_", " ")} · ML
                 ranking: {result.ml_ranking_status}
               </p>
-              {result.unknowns.map((unknown, index) => (
+              {Array.from(new Set(result.unknowns)).map((unknown, index) => (
                 <p key={index} className="mt-1 text-xs text-amber-800">
                   UNKNOWN: {unknown}
                 </p>
@@ -848,6 +902,17 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                           >
                             Evidence {candidate.evidence_status}
                           </span>
+                          {candidate.clinical_evidence_status && (
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                candidate.clinical_evidence_status === "AVAILABLE"
+                                  ? "bg-blue-100 text-blue-800"
+                                  : "bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              Clinical {candidate.clinical_evidence_status.replaceAll("_", " ")}
+                            </span>
+                          )}
                         </div>
                         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                           <Score
@@ -857,7 +922,19 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                                 ? "Not scored"
                                 : `${candidate.scores.derived_search_score.toFixed(1)} / 100`
                             }
-                            detail="Search relevance only; not a clinical prediction."
+                            detail="Query relevance only; not clinical evidence or ML prediction."
+                          />
+                          <Score
+                            label="ML prediction"
+                            value={
+                              candidate.scores.ml_ranking_score === null
+                                ? candidate.scores.ml_ranking_status
+                                : `${candidate.scores.ml_ranking_score.toFixed(2)}`
+                            }
+                            detail={
+                              candidate.scores.ml_unavailable_reason ??
+                              "ML ranking model output."
+                            }
                           />
                           <Score
                             label="Candidate confidence"
@@ -875,6 +952,30 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                           {candidate.attributes?.target && (
                             <Score label="Target" value={candidate.attributes.target} detail="Asset catalog" />
                           )}
+                          {candidate.attributes?.biomarker_profile && (
+                            <Score
+                              label="Biomarker & alteration profile"
+                              value={candidate.attributes.biomarker_profile}
+                              detail="Distinguished alteration vs expression/positivity"
+                            />
+                          )}
+                          {(candidate.attributes?.measured_cns_activity ||
+                            candidate.attributes?.cns_exposure ||
+                            candidate.attributes?.predicted_cns_potential) && (
+                            <Score
+                              label="CNS profile"
+                              value={
+                                candidate.attributes?.measured_cns_activity ??
+                                "Unverified"
+                              }
+                              detail={`Exposure: ${
+                                candidate.attributes?.cns_exposure ?? "UNAVAILABLE"
+                              } · Predicted CNS potential: ${
+                                candidate.attributes?.predicted_cns_potential ??
+                                "UNAVAILABLE"
+                              }`}
+                            />
+                          )}
                           {candidate.attributes?.primary_indication && (
                             <Score label="Primary indication" value={candidate.attributes.primary_indication} detail="Asset catalog" />
                           )}
@@ -891,7 +992,7 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                         {candidate.reasons.length > 0 && (
                           <div className="mt-3">
                             <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                              Ranking reasons
+                              Match &amp; ranking reasons
                             </h4>
                             <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-700">
                               {candidate.reasons.map((reason, index) => (
@@ -936,14 +1037,16 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                           )}
                         </div>
                         <AssetIntelligencePanel assetId={candidate.asset_id} />
-                        {candidate.unknowns.map((unknown, index) => (
-                          <p
-                            key={index}
-                            className="mt-2 text-xs text-amber-800"
-                          >
-                            UNKNOWN: {unknown}
-                          </p>
-                        ))}
+                        {Array.from(new Set(candidate.unknowns)).map(
+                          (unknown, index) => (
+                            <p
+                              key={index}
+                              className="mt-2 text-xs text-amber-800"
+                            >
+                              UNKNOWN: {unknown}
+                            </p>
+                          ),
+                        )}
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-2 lg:max-w-40">
@@ -1012,6 +1115,46 @@ export function DiscoverView({ autoFetchStatus }: DiscoverViewProps = {}) {
                 ))}
               </div>
             </section>
+            {result.excluded_candidates &&
+              result.excluded_candidates.length > 0 && (
+                <section
+                  aria-labelledby="excluded-candidates"
+                  className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
+                >
+                  <details>
+                    <summary
+                      id="excluded-candidates"
+                      className="cursor-pointer text-sm font-semibold text-slate-900"
+                    >
+                      Excluded catalog assets ({result.excluded_candidates.length}) — why candidates did not match all criteria
+                    </summary>
+                    <ul className="mt-3 space-y-3">
+                      {result.excluded_candidates.map((excluded) => (
+                        <li
+                          key={excluded.asset_id}
+                          className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs"
+                        >
+                          <div className="font-semibold text-slate-900">
+                            {excluded.name}
+                          </div>
+                          {excluded.failed_reasons.length > 0 && (
+                            <p className="mt-1 text-red-800">
+                              Failed constraints:{" "}
+                              {excluded.failed_reasons.join("; ")}
+                            </p>
+                          )}
+                          {excluded.matched_reasons.length > 0 && (
+                            <p className="mt-1 text-slate-600">
+                              Matched constraints:{" "}
+                              {excluded.matched_reasons.join("; ")}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </section>
+              )}
           </div>
         )}
       </div>

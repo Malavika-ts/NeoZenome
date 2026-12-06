@@ -247,8 +247,35 @@ class PatientMatchEngine:
             "and", "or", "the", "with", "in", "for", "of", "to",
             "after", "following", "patients", "patient", "all",
             "cancer", "tumor", "tumors", "disease", "metastatic",
-            "advanced", "stage", "positive", "negative",
+            "advanced", "stage",
         }
+        negation_markers = {
+            "non", "not", "no", "without", "negative", "absent",
+            "lacking", "wild", "unselected", "low",
+        }
+
+        def has_polarity_conflict(q_tokens_all: list[str], p_tokens_all: list[str]) -> bool:
+            q_neg = bool(set(q_tokens_all) & negation_markers)
+            p_neg = bool(set(p_tokens_all) & negation_markers)
+            # Only treat positive/negative as hard opposite if they describe the same shared root concept
+            # such as amplified vs non-amplified, HER2+ vs HER2-, CNS positive vs no CNS.
+            q_pos_marker = "positive" in q_tokens_all or "amplified" in q_tokens_all
+            p_pos_marker = "positive" in p_tokens_all or "amplified" in p_tokens_all
+            if ("amplified" in q_tokens_all and "amplified" in p_tokens_all) and (q_neg != p_neg):
+                return True
+            if (q_pos_marker and p_neg) or (p_pos_marker and q_neg):
+                shared_concepts = (set(q_tokens_all) & set(p_tokens_all)) - stop_words - negation_markers
+                if shared_concepts:
+                    return True
+            if ("positive" in q_tokens_all and "negative" in p_tokens_all) or (
+                "negative" in q_tokens_all and "positive" in p_tokens_all
+            ):
+                shared_concepts = (set(q_tokens_all) & set(p_tokens_all)) - stop_words - {"positive", "negative"}
+                if shared_concepts or (
+                    len(q_tokens_all) <= 2 and len(p_tokens_all) <= 2
+                ):
+                    return True
+            return False
 
         def similarity(query_value: Any, profile_value: Any) -> float:
             q_text = normalize(query_value)
@@ -257,15 +284,26 @@ class PatientMatchEngine:
             if not q_text or not p_text:
                 return 0.0
 
-            if q_text in p_text or p_text in q_text:
+            q_words = q_text.split()
+            p_words = p_text.split()
+            if has_polarity_conflict(q_words, p_words):
+                return 0.0
+
+            if q_text == p_text:
+                return 1.0
+
+            if (
+                re.search(rf"\b{re.escape(q_text)}\b", p_text)
+                or re.search(rf"\b{re.escape(p_text)}\b", q_text)
+            ):
                 return 1.0
 
             q_tokens = {
-                token for token in q_text.split()
+                token for token in q_words
                 if token not in stop_words
             }
             p_tokens = {
-                token for token in p_text.split()
+                token for token in p_words
                 if token not in stop_words
             }
 

@@ -115,8 +115,32 @@ function parseAssets(value: unknown): AssetOption[] {
   });
 }
 
+interface CopilotStatus {
+  status: "CONFIGURED" | "AWAITING_CONFIGURATION";
+  provider_host: string | null;
+  model: string | null;
+  timeout_seconds: number;
+  required_env_vars: string[];
+  missing_env_vars: string[];
+  detail: string;
+}
+
+function isCopilotStatus(value: unknown): value is CopilotStatus {
+  if (!value || typeof value !== "object") return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    (obj.status === "CONFIGURED" || obj.status === "AWAITING_CONFIGURATION") &&
+    Array.isArray(obj.required_env_vars) &&
+    Array.isArray(obj.missing_env_vars) &&
+    typeof obj.detail === "string"
+  );
+}
+
 export function ResearchCopilotView() {
   const [assets, setAssets] = useState<AssetOption[]>([]);
+  const [copilotStatus, setCopilotStatus] = useState<CopilotStatus | null>(
+    null,
+  );
   const [assetId, setAssetId] = useState("");
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<ResearchAnswer | null>(null);
@@ -126,8 +150,18 @@ export function ResearchCopilotView() {
 
   useEffect(() => {
     const controller = new AbortController();
-    requestJson<unknown>("/api/assets", { signal: controller.signal })
-      .then((payload) => setAssets(parseAssets(payload)))
+    Promise.all([
+      requestJson<unknown>("/api/assets", { signal: controller.signal }),
+      requestJson<unknown>("/api/research/copilot", {
+        signal: controller.signal,
+      }).catch(() => null),
+    ])
+      .then(([assetsPayload, statusPayload]) => {
+        setAssets(parseAssets(assetsPayload));
+        if (isCopilotStatus(statusPayload)) {
+          setCopilotStatus(statusPayload);
+        }
+      })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
           setError(
@@ -186,6 +220,34 @@ export function ResearchCopilotView() {
             retrieved internal evidence objects.
           </p>
         </header>
+
+        {copilotStatus?.status === "AWAITING_CONFIGURATION" && (
+          <section
+            aria-label="Provider configuration status"
+            className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-950">
+                Awaiting configuration
+              </span>
+              <span className="font-semibold">
+                Research Copilot provider credentials are not configured on the
+                server.
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs text-amber-900">
+              {copilotStatus.detail} Required server environment variables:{" "}
+              <code>{copilotStatus.required_env_vars.join(", ")}</code>.
+            </p>
+          </section>
+        )}
+
+        {copilotStatus?.status === "CONFIGURED" && (
+          <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-900">
+            Provider connected: <strong>{copilotStatus.provider_host}</strong> ·{" "}
+            Model: <code>{copilotStatus.model}</code>
+          </div>
+        )}
 
         {loading ? (
           <div role="status" className="mt-5 rounded-lg bg-white p-5">

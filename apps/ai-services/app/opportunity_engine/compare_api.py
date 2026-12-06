@@ -118,6 +118,14 @@ class CompareResponse(BaseModel):
     tenant_id: str | None = None
     evaluation_cutoff: date
     asset_ids: list[str]
+    overall_winner_asset_id: str | None = None
+    overall_winner_status: Literal[
+        "REQUIREMENTS_NOT_MET",
+        "WINNER_IDENTIFIED",
+        "NOT_DISTINGUISHABLE",
+    ] = "REQUIREMENTS_NOT_MET"
+    overall_comparison_explanation: str = ""
+    confidence_semantics: dict[str, str] = Field(default_factory=dict)
     dimensions: list[DimensionComparison]
 
 
@@ -813,9 +821,47 @@ def compare_assets(
         )
         for name, component in dimensions_to_build
     ]
+    comparable_winners = [
+        d.winner_asset_id
+        for d in dimensions
+        if d.winner_status == "WINNER_IDENTIFIED" and d.winner_asset_id is not None
+    ]
+    uncomparable = [
+        d.dimension
+        for d in dimensions
+        if d.winner_status in {"UNKNOWN", "INSUFFICIENT_EVIDENCE"}
+    ]
+    if uncomparable:
+        overall_winner_status = "REQUIREMENTS_NOT_MET"
+        overall_winner_asset_id = None
+        overall_explanation = (
+            "No overall winner is declared because comparable, provenance-backed "
+            f"values with confidence are unavailable across: {', '.join(uncomparable)}."
+        )
+    elif len(set(comparable_winners)) == 1 and len(comparable_winners) == len(dimensions):
+        overall_winner_status = "WINNER_IDENTIFIED"
+        overall_winner_asset_id = comparable_winners[0]
+        overall_explanation = (
+            f"{overall_winner_asset_id} led every comparable dimension."
+        )
+    else:
+        overall_winner_status = "REQUIREMENTS_NOT_MET"
+        overall_winner_asset_id = None
+        overall_explanation = (
+            "No overall cross-dimension winner is declared: assets differ across "
+            "dimensions without a cross-domain aggregation weight policy."
+        )
+
     return CompareResponse(
         tenant_id=tenant_id,
         evaluation_cutoff=cutoff,
         asset_ids=[asset.id for asset in resolved.values()],
+        overall_winner_asset_id=overall_winner_asset_id,
+        overall_winner_status=overall_winner_status,
+        overall_comparison_explanation=overall_explanation,
+        confidence_semantics={
+            "metric_confidence": "Per-asset confidence reported by the individual domain engine for its underlying measurement.",
+            "comparison_confidence": "Conservative minimum confidence across compared assets when every asset has a comparable, provenance-backed normalized value; null when uncomparable.",
+        },
         dimensions=dimensions,
     )

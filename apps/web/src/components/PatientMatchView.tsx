@@ -24,6 +24,10 @@ interface RankedCandidate {
   population_fit: string;
   mechanistic_synergy: string;
   evidence_citations: string[];
+  matched_criteria?: string[];
+  conflicting_criteria?: string[];
+  not_assessed_criteria?: string[];
+  score_coverage?: number;
   contradictory_evidence?: unknown[];
   unknowns?: string[];
 }
@@ -70,6 +74,7 @@ interface ScenarioResponse {
   best_matched_asset: Record<string, unknown>;
   ranked_candidates: RankedCandidate[];
   interpretation: string;
+  algorithm_type?: string;
   disclaimer: string;
   evaluated_at: string;
 }
@@ -318,12 +323,15 @@ export function PatientMatchView() {
             <legend className="font-semibold text-slate-900">
               Cohort filters
             </legend>
-            <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-              Backend limitation: the current scenario matcher uses disease
-              subtype, mutation, biomarker, resistance state, and prior
-              therapies. Expression, amplification, protein expression, line of
-              therapy, and CNS status are accepted by the API but are not
-              separate matching inputs and will not affect its ranks or scores.
+            <p className="mt-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-950">
+              All 10 cohort fields (disease subtype, mutation, biomarker,
+              expression, amplification, protein expression, prior therapy,
+              line of therapy, resistance state, and CNS status) are weighted
+              deterministically when evaluated against each benchmark
+              asset&apos;s curated profile. Where an asset lacks verified data
+              for a field (for example, Zongertinib lacks verified expression,
+              amplification, protein expression, or resistance-state records),
+              that dimension is recorded as unavailable rather than fabricated.
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {FILTERS.map(([name, label]) => (
@@ -420,9 +428,18 @@ export function PatientMatchView() {
                     <div className="rounded bg-slate-50 p-3 text-sm">
                       <p>
                         <strong>API heuristic cohort match score:</strong>{" "}
-                        {display(candidate.match_score)}
+                        {display(candidate.match_score)}{" "}
+                        <span className="text-xs font-normal text-slate-600">
+                          (deterministic concordance)
+                        </span>
                       </p>
-                      <p>
+                      {typeof candidate.score_coverage === "number" && (
+                        <p className="mt-0.5 text-xs text-slate-600">
+                          <strong>Evaluated weight coverage:</strong>{" "}
+                          {Math.round(candidate.score_coverage * 100)}%
+                        </p>
+                      )}
+                      <p className="mt-0.5">
                         <strong>Intelligence confidence:</strong>{" "}
                         {confidenceDisplay(confidence?.value)}
                         {" · "}
@@ -430,6 +447,65 @@ export function PatientMatchView() {
                       </p>
                     </div>
                   </div>
+
+                  {(candidate.matched_criteria?.length ||
+                    candidate.conflicting_criteria?.length ||
+                    candidate.not_assessed_criteria?.length) && (
+                    <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-semibold text-slate-800">
+                          Matched, conflicting &amp; unassessed cohort inputs
+                        </h3>
+                        <span className="rounded bg-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                          {result.algorithm_type ??
+                            "DETERMINISTIC_WEIGHTED_PROFILE_CONCORDANCE"}
+                        </span>
+                      </div>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        <div>
+                          <p className="font-semibold text-emerald-900">
+                            Influenced positively ({candidate.matched_criteria?.length ?? 0})
+                          </p>
+                          {candidate.matched_criteria?.length ? (
+                            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-emerald-900">
+                              {candidate.matched_criteria.map((item, idx) => (
+                                <li key={idx}>{item}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="mt-1 text-slate-500">None matched.</p>
+                          )}
+                        </div>
+                        <div>
+                          <p className="font-semibold text-rose-900">
+                            Conflicts / low concordance ({candidate.conflicting_criteria?.length ?? 0})
+                          </p>
+                          {candidate.conflicting_criteria?.length ? (
+                            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-rose-900">
+                              {candidate.conflicting_criteria.map((item, idx) => (
+                                <li key={idx}>{item}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="mt-1 text-slate-500">None identified.</p>
+                          )}
+                        </div>
+                      </div>
+                      {candidate.not_assessed_criteria?.length ? (
+                        <details className="mt-2 border-t border-slate-200 pt-2">
+                          <summary className="cursor-pointer font-medium text-slate-700">
+                            Not assessed / unavailable fields (
+                            {candidate.not_assessed_criteria.length})
+                          </summary>
+                          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600">
+                            {candidate.not_assessed_criteria.map((item, idx) => (
+                              <li key={idx}>{item}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
+                    </div>
+                  )}
 
                   {intelligenceErrors[candidate.asset_id] && (
                     <p
@@ -512,9 +588,11 @@ export function PatientMatchView() {
                           aria-label="PatientMatch uncertainty and unknowns"
                           className="list-disc rounded bg-amber-50 p-3 pl-7 text-xs text-amber-950"
                         >
-                          {data.unknowns.map((unknown, index) => (
-                            <li key={`${index}-${unknown}`}>{unknown}</li>
-                          ))}
+                          {Array.from(new Set(data.unknowns)).map(
+                            (unknown, index) => (
+                              <li key={`${index}-${unknown}`}>{unknown}</li>
+                            ),
+                          )}
                         </ul>
                       ) : null}
                       <div>
@@ -578,18 +656,25 @@ export function PatientMatchView() {
                   {data?.evidence?.length ? (
                     <details className="mt-3 border-t border-slate-100 pt-3 text-xs">
                       <summary className="cursor-pointer font-semibold">
-                        PatientMatch evidence metadata and provenance
+                        PatientMatch evidence provenance ({data.evidence.length})
                       </summary>
-                      <pre className="mt-2 whitespace-pre-wrap break-words">
-                        {JSON.stringify(data.evidence, null, 2)}
-                      </pre>
+                      <ul className="mt-2 space-y-1 text-slate-700">
+                        {data.evidence.map((item, idx) => (
+                          <li key={idx} className="rounded bg-slate-50 px-2 py-1">
+                            Provenance record {idx + 1}:{" "}
+                            {evidenceReferences([item]).join(", ")}
+                          </li>
+                        ))}
+                      </ul>
                     </details>
                   ) : null}
                   {candidate.unknowns?.length ? (
                     <ul className="mt-3 list-disc rounded bg-amber-50 p-3 pl-7 text-xs text-amber-950">
-                      {candidate.unknowns.map((unknown, index) => (
-                        <li key={`${index}-${unknown}`}>{unknown}</li>
-                      ))}
+                      {Array.from(new Set(candidate.unknowns)).map(
+                        (unknown, index) => (
+                          <li key={`${index}-${unknown}`}>{unknown}</li>
+                        ),
+                      )}
                     </ul>
                   ) : null}
                 </article>

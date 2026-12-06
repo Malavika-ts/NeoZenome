@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import date
 from typing import Any, Literal
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -116,12 +117,65 @@ class AssetDecisionReport(BaseModel):
     citations: list[EvidenceCitation]
 
 
+class ResearchCopilotStatus(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["CONFIGURED", "AWAITING_CONFIGURATION"]
+    provider_host: str | None = None
+    model: str | None = None
+    timeout_seconds: float
+    required_env_vars: list[str]
+    missing_env_vars: list[str]
+    detail: str
+
+
+def _copilot_configuration_status() -> ResearchCopilotStatus:
+    settings = get_settings()
+    base_url = (settings.research_llm_base_url or "").strip()
+    model = (settings.research_llm_model or "").strip()
+    api_key = (settings.research_llm_api_key or "").strip()
+    parsed = urlparse(base_url) if base_url else None
+    host = parsed.netloc if parsed and parsed.netloc else None
+    is_local = bool(parsed and parsed.hostname in {"localhost", "127.0.0.1", "::1"})
+
+    required = ["RESEARCH_LLM_BASE_URL", "RESEARCH_LLM_MODEL", "RESEARCH_LLM_API_KEY"]
+    missing: list[str] = []
+    if not base_url:
+        missing.append("RESEARCH_LLM_BASE_URL")
+    if not model:
+        missing.append("RESEARCH_LLM_MODEL")
+    if base_url and not is_local and not api_key:
+        missing.append("RESEARCH_LLM_API_KEY")
+
+    configured = not missing
+    detail = (
+        f"Provider configured for host '{host}' and model '{model}'."
+        if configured
+        else (
+            "Research Copilot is awaiting configuration. Set server environment "
+            f"variable(s): {', '.join(missing)}."
+        )
+    )
+    return ResearchCopilotStatus(
+        status="CONFIGURED" if configured else "AWAITING_CONFIGURATION",
+        provider_host=host,
+        model=model or None,
+        timeout_seconds=float(settings.research_llm_timeout_seconds),
+        required_env_vars=required,
+        missing_env_vars=missing,
+        detail=detail,
+    )
+
+
 class ResearchLLM:
     """OpenAI-compatible provider adapter; credentials stay server-side."""
 
+    MAX_ATTEMPTS = 3
+
     async def complete(self, question: str, context: dict[str, Any]) -> Any:
         settings = get_settings()
-        if not settings.research_llm_base_url or not settings.research_llm_model:
+        config_status = _copilot_configuration_status()
+        if config_status.status != "CONFIGURED" or not settings.research_llm_base_url:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Research Copilot provider is not configured.",
@@ -166,18 +220,53 @@ class ResearchLLM:
                 },
             ],
         }
-        try:
-            async with httpx.AsyncClient(
-                timeout=settings.research_llm_timeout_seconds
-            ) as client:
-                response = await client.post(endpoint, headers=headers, json=payload)
-                response.raise_for_status()
-                body = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        retryable_status_codes = {429, 500, 502, 503, 504}
+        body: dict[str, Any] | None = None
+        last_error: Exception | None = None
+        for attempt in range(self.MAX_ATTEMPTS):
+            try:
+                async with httpx.AsyncClient(
+                    timeout=settings.research_llm_timeout_seconds
+                ) as client:
+                    response = await client.post(endpoint, headers=headers, json=payload)
+                    if response.status_code in {401, 403}:
+                        raise HTTPException(
+                            status_code=status.HTTP_502_BAD_GATEWAY,
+                            detail="Research Copilot provider authentication failed; verify server credentials.",
+                        )
+                    if (
+                        response.status_code in retryable_status_codes
+                        and attempt + 1 < self.MAX_ATTEMPTS
+                    ):
+                        await asyncio.sleep(0.25 * (2**attempt))
+                        continue
+                    response.raise_for_status()
+                    body = response.json()
+                    break
+            except HTTPException:
+                raise
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last_error = exc
+                if attempt + 1 < self.MAX_ATTEMPTS:
+                    await asyncio.sleep(0.25 * (2**attempt))
+                    continue
+                raise HTTPException(
+                    status_code=status.HTTP_504_GATEWAY_TIMEOUT
+                    if isinstance(exc, httpx.TimeoutException)
+                    else status.HTTP_502_BAD_GATEWAY,
+                    detail="Research Copilot provider request failed after bounded retries.",
+                ) from exc
+            except (httpx.HTTPError, ValueError) as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Research Copilot provider request failed.",
+                ) from exc
+
+        if body is None:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Research Copilot provider request failed.",
-            ) from exc
+            ) from last_error
 
         try:
             content = body["choices"][0]["message"]["content"]
@@ -411,6 +500,11 @@ def _assert_report_integrity(report: AssetDecisionReport) -> None:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Report section '{section.section_id}' has unresolved claim citations.",
             )
+
+
+@router.get("/api/research/copilot/status", response_model=ResearchCopilotStatus)
+def research_copilot_status() -> ResearchCopilotStatus:
+    return _copilot_configuration_status()
 
 
 @router.post("/api/research/copilot", response_model=ResearchAnswer)

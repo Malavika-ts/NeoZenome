@@ -11,6 +11,7 @@ const CATEGORY_LABELS = [
   "Emerging Threat",
   "Monitor",
   "Avoided",
+  "Insufficient Evidence",
   "Unclassified",
 ] as const;
 
@@ -30,6 +31,8 @@ interface Decision {
   priority: string | null;
   score: number | null;
   confidence: number | null;
+  scoreExplanation: string | null;
+  confidenceProvenance: string | null;
   unknowns: string[];
   supportingEvidence: string[];
   contradictoryEvidence: string[];
@@ -84,6 +87,7 @@ interface OpportunityRecord {
   } | null;
   error: string | null;
   categories: OpportunityCategory[];
+  contextualBadges: string[];
 }
 
 export interface OpportunitiesViewProps {
@@ -97,6 +101,7 @@ const DECISION_CATEGORY: Record<string, OpportunityCategory> = {
   LICENSE: "License",
   MONITOR: "Monitor",
   AVOID: "Avoided",
+  INSUFFICIENT_EVIDENCE: "Insufficient Evidence",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -212,6 +217,8 @@ function parseEvaluation(
       priority: stringValue(decision.priority),
       score: numberValue(decision.score),
       confidence: numberValue(decision.confidence),
+      scoreExplanation: stringValue(decision.score_explanation),
+      confidenceProvenance: stringValue(decision.confidence_provenance),
       unknowns: stringArray(decision.unknowns),
       supportingEvidence: stringArray(decision.supporting_evidence),
       contradictoryEvidence: stringArray(decision.contradictory_evidence),
@@ -252,13 +259,23 @@ function parseEvaluation(
 
 export function classifyOpportunityCategories(
   decision: string | null,
-  academicOrigin: string | null,
+  _academicOrigin: string | null = null,
 ): OpportunityCategory[] {
-  const categories: OpportunityCategory[] = [];
   const decisionCategory = decision ? DECISION_CATEGORY[decision] : undefined;
-  if (decisionCategory) categories.push(decisionCategory);
-  if (academicOrigin) categories.push("Academic");
-  return categories.length ? categories : ["Unclassified"];
+  if (decisionCategory) return [decisionCategory];
+  return ["Unclassified"];
+}
+
+function classifyContextualBadges(
+  academicOrigin: string | null,
+  stage: string | null,
+): string[] {
+  const badges: string[] = [];
+  if (academicOrigin) badges.push("Academic");
+  if (stage && stage.toLowerCase().includes("approved")) {
+    badges.push("Approved Asset");
+  }
+  return badges;
 }
 
 function unavailable(value: string | number | null | undefined): string {
@@ -295,15 +312,17 @@ function categoryDescription(category: OpportunityCategory): string {
     case "License":
       return "Mapped from the Master Decision Engine LICENSE decision; this does not mean licensing is available.";
     case "Academic":
-      return "Requires an academic_origin value from the ownership profile; it is not inferred from missing ownership.";
+      return "Contextual filter only: requires an academic_origin institution in the verified ownership profile; corporate pharma R&D sites and missing ownership are excluded.";
     case "Emerging Threat":
       return "No focal-asset emerging-threat classification is provided by the current API.";
     case "Monitor":
       return "Mapped only from the Master Decision Engine MONITOR decision.";
     case "Avoided":
       return "Mapped only from the Master Decision Engine AVOID decision.";
+    case "Insufficient Evidence":
+      return "Mapped from the Master Decision Engine INSUFFICIENT_EVIDENCE decision when required upstream signals are unavailable.";
     case "Unclassified":
-      return "The available decision and ownership data do not support one of the listed categories.";
+      return "The available decision and ownership data do not support one of the defined categories.";
   }
 }
 
@@ -350,6 +369,10 @@ export function OpportunitiesView({
                   evaluation?.decision.decision ?? null,
                   evaluation?.ownership?.academicOrigin ?? null,
                 ),
+                contextualBadges: classifyContextualBadges(
+                  evaluation?.ownership?.academicOrigin ?? null,
+                  asset.stage,
+                ),
               };
             } catch (cause) {
               if (controller.signal.aborted) throw cause;
@@ -361,6 +384,7 @@ export function OpportunitiesView({
                   "The evaluation request failed without an error message.",
                 ),
                 categories: ["Unclassified"],
+                contextualBadges: classifyContextualBadges(null, asset.stage),
               };
             }
           }),
@@ -389,8 +413,11 @@ export function OpportunitiesView({
       Object.fromEntries(
         CATEGORY_LABELS.map((category) => [
           category,
-          records.filter((record) => record.categories.includes(category))
-            .length,
+          records.filter(
+            (record) =>
+              record.categories.includes(category) ||
+              record.contextualBadges.includes(category),
+          ).length,
         ]),
       ) as Record<OpportunityCategory, number>,
     [records],
@@ -401,7 +428,8 @@ export function OpportunitiesView({
     return records.filter((record) => {
       const categoryMatches =
         selectedCategory === "All" ||
-        record.categories.includes(selectedCategory);
+        record.categories.includes(selectedCategory) ||
+        record.contextualBadges.includes(selectedCategory);
       const searchMatches =
         !query ||
         [record.asset.name, record.asset.id, record.asset.target]
@@ -613,6 +641,14 @@ function OpportunityCard({
                   {category}
                 </span>
               ))}
+              {record.contextualBadges.map((badge) => (
+                <span
+                  key={badge}
+                  className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"
+                >
+                  {badge}
+                </span>
+              ))}
             </div>
           </div>
 
@@ -661,6 +697,17 @@ function OpportunityCard({
                   {why?.explanation ??
                     "WHY explanation is unavailable from the API."}
                 </p>
+                {decision?.scoreExplanation && (
+                  <p className="mt-1.5 text-xs text-slate-600">
+                    <strong>Score breakdown:</strong> {decision.scoreExplanation}
+                  </p>
+                )}
+                {decision?.confidenceProvenance && (
+                  <p className="mt-1 text-xs text-slate-600">
+                    <strong>Confidence provenance:</strong>{" "}
+                    {decision.confidenceProvenance}
+                  </p>
+                )}
                 <p className="mt-2 text-xs font-medium text-amber-900">
                   Time-sensitive trigger: NOT RETURNED BY THE CURRENT API. No
                   urgency or new event is inferred here.

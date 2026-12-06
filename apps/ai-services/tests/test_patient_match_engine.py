@@ -308,3 +308,55 @@ def test_fastapi_patient_match_scenario_endpoint(client: TestClient) -> None:
     assert data["best_matched_asset"]["asset_id"] != "zongertinib"
     assert data["ranked_candidates"][0]["asset_id"] != "zongertinib"
     assert data["disclaimer"] == POPULATION_INTELLIGENCE_DISCLAIMER
+
+
+def test_supported_inputs_influence_scores_and_respect_polarity(
+    patient_match_engine: PatientMatchEngine,
+    client: TestClient,
+) -> None:
+    base = patient_match_engine.match_cohort_scenario(
+        PatientCohortQuery(disease_subtype="HER2-positive breast cancer")
+    )
+    with_amp = patient_match_engine.match_cohort_scenario(
+        PatientCohortQuery(
+            disease_subtype="HER2-positive breast cancer",
+            amplification="ERBB2 gene amplification (FISH+)",
+        )
+    )
+    with_non_amp = patient_match_engine.match_cohort_scenario(
+        PatientCohortQuery(
+            disease_subtype="HER2-positive breast cancer",
+            amplification="HER2 non-amplified",
+        )
+    )
+    tuc_amp = next(c for c in with_amp.ranked_candidates if c.asset_id == "tucatinib")
+    tuc_non_amp = next(c for c in with_non_amp.ranked_candidates if c.asset_id == "tucatinib")
+    assert tuc_amp.match_score > tuc_non_amp.match_score
+    assert any(c.startswith("Amplification:") for c in tuc_amp.matched_criteria)
+    assert any(c.startswith("Amplification:") for c in tuc_non_amp.conflicting_criteria)
+
+    # Check expression, protein_expression, line_of_therapy, and cns_status actively affect matched_criteria
+    with_details = patient_match_engine.match_cohort_scenario(
+        PatientCohortQuery(
+            disease_subtype="HER2-positive breast cancer",
+            expression="ERBB2 mRNA overexpression",
+            protein_expression="IHC 3+",
+            line_of_therapy="2L+",
+            cns_status="Active brain metastases",
+        )
+    )
+    tuc_details = next(c for c in with_details.ranked_candidates if c.asset_id == "tucatinib")
+    zon_details = next(c for c in with_details.ranked_candidates if c.asset_id == "zongertinib")
+    assert base.ranked_candidates[0].match_score != tuc_details.match_score
+    assert zon_details.score_coverage < 1.0
+    assert any("Expression: unavailable in population profile" in item for item in zon_details.not_assessed_criteria)
+    joined_matched = " | ".join(tuc_details.matched_criteria)
+    assert "Expression:" in joined_matched
+    assert "Protein Expression:" in joined_matched
+    assert "Line Of Therapy:" in joined_matched
+    assert "Cns Status:" in joined_matched
+
+    # Empty scenario payload must fail validation cleanly
+    empty_resp = client.post("/api/v1/patient-match/scenario", json={})
+    assert empty_resp.status_code == 422
+

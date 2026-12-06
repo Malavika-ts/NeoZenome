@@ -837,6 +837,8 @@ class OncologyKnowledgeGraphEngine:
                 evidence_type="LITERATURE",
                 source_citation="Wilding et al. Cancer Discovery 2025; PMID:39248702",
                 source_url="https://pubmed.ncbi.nlm.nih.gov/39248702/",
+                publication_date=date(2024, 9, 9),
+                publicly_known_date=date(2024, 9, 9),
                 confidence=0.9,
             )
         ]
@@ -845,6 +847,8 @@ class OncologyKnowledgeGraphEngine:
                 evidence_type="REGULATORY",
                 source_citation="FDA prescribing information, HERNEXEOS (zongertinib), NDA 219042",
                 source_url="https://api.fda.gov/drug/label.json?search=openfda.brand_name:%22HERNEXEOS%22&limit=1",
+                publication_date=date(2025, 8, 8),
+                publicly_known_date=date(2025, 8, 8),
                 confidence=1.0,
             )
         ]
@@ -862,6 +866,8 @@ class OncologyKnowledgeGraphEngine:
                 evidence_type="TRIAL_REGISTRY",
                 source_citation="ClinicalTrials.gov, NCT04886804; Phase I registry record",
                 source_url="https://clinicaltrials.gov/study/NCT04886804",
+                publication_date=date(2021, 5, 14),
+                publicly_known_date=date(2021, 5, 14),
                 confidence=1.0,
             )
         ])
@@ -893,6 +899,8 @@ class OncologyKnowledgeGraphEngine:
                 evidence_type="LITERATURE",
                 source_citation="Murthy et al. NEJM 2020; PMID:31825569",
                 source_url="https://doi.org/10.1056/NEJMoa1914609",
+                publication_date=date(2019, 12, 11),
+                publicly_known_date=date(2019, 12, 11),
                 confidence=1.0,
             )
         ]
@@ -937,6 +945,8 @@ class OncologyKnowledgeGraphEngine:
             EdgeEvidenceProvenance(
                 evidence_type="CLINICAL_TRIAL",
                 source_citation="Le et al. JCO 2022; ZENITH20 Phase 2 Study",
+                publication_date=date(2022, 1, 1),
+                publicly_known_date=date(2022, 1, 1),
                 confidence=0.95,
             )
         ]
@@ -982,6 +992,8 @@ class OncologyKnowledgeGraphEngine:
             EdgeEvidenceProvenance(
                 evidence_type="CLINICAL_TRIAL",
                 source_citation="Chan et al. Lancet Oncology 2016; ExteNET trial",
+                publication_date=date(2016, 2, 10),
+                publicly_known_date=date(2016, 2, 10),
                 confidence=1.0,
             )
         ]
@@ -1001,6 +1013,8 @@ class OncologyKnowledgeGraphEngine:
             EdgeEvidenceProvenance(
                 evidence_type="LITERATURE",
                 source_citation="Comparative competitive analysis in HER2+ metastatic breast cancer with CNS involvement",
+                publication_date=date(2020, 4, 17),
+                publicly_known_date=date(2020, 4, 17),
                 confidence=1.0,
             )
         ]

@@ -479,3 +479,42 @@ def test_unknown_asset_is_not_silently_ignored(
         app.dependency_overrides.pop(get_shared_ml_backtest_services, None)
     assert response.status_code == 404
     assert "unknown-asset" in response.text
+
+
+def test_impossible_pre_existence_cutoff_is_rejected_and_metadata_provides_valid_windows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_services(monkeypatch)
+    try:
+        meta_resp = client.get("/api/backtest/metadata")
+        assert meta_resp.status_code == 200
+        meta = meta_resp.json()
+        assert meta["validation_mode"] == "FIXTURE_BACKED_TEMPORAL_INTEGRATION"
+        zon_window = next(w for w in meta["assets"] if w["asset_id"] == "zongertinib")
+        assert zon_window["earliest_existence_date"] == "2019-12-11"
+
+        impossible = _post(
+            {
+                "asset_ids": ["zongertinib"],
+                "cutoff": "2007-12-22",
+                "evaluation_window_end": "2008-12-22",
+            }
+        )
+        assert impossible.status_code == 422
+        assert "2019-12-11" in impossible.json()["detail"]
+        assert "Impossible prediction cutoff" in impossible.json()["detail"]
+
+        valid = _post(
+            {
+                "asset_ids": ["zongertinib"],
+                "cutoff": zon_window["recommended_default_cutoff"],
+                "evaluation_window_end": zon_window["recommended_window_end"],
+            }
+        )
+        assert valid.status_code == 200
+        payload = valid.json()
+        assert "valid from 2019-12-11" in payload["valid_window_explanation"]
+        assert payload["calibration"]["brier_score"] is None
+        assert payload["metrics"]["label_status"] == "INSUFFICIENT_LABELS"
+    finally:
+        app.dependency_overrides.pop(get_shared_ml_backtest_services, None)

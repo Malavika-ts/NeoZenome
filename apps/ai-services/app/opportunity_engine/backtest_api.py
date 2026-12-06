@@ -229,12 +229,34 @@ class CalibrationResult(BaseModel):
     reason: str | None = None
 
 
+class BacktestAssetWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    asset_id: str
+    asset_name: str
+    earliest_existence_date: date
+    earliest_clinical_date: date | None = None
+    recommended_default_cutoff: date
+    recommended_window_end: date
+    existence_basis: str
+
+
+class BacktestMetadataResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    default_cutoff: date
+    default_window_end: date
+    assets: list[BacktestAssetWindow]
+    validation_mode: str
+
+
 class BacktestResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     tenant_id: str | None = None
     cutoff: date
     evaluation_window_end: date
+    valid_window_explanation: str | None = None
     outcome_type: str | None = None
     candidates: list[BacktestCandidate]
     metrics: BacktestMetrics
@@ -1051,6 +1073,81 @@ def _candidate_prediction(
     )
 
 
+_CANONICAL_ASSET_EXISTENCE_WINDOWS: dict[str, dict[str, Any]] = {
+    "zongertinib": {
+        "earliest_existence_date": date(2019, 12, 11),
+        "earliest_clinical_date": date(2021, 5, 14),
+        "recommended_default_cutoff": date(2022, 1, 1),
+        "recommended_window_end": date(2024, 1, 1),
+        "existence_basis": (
+            "First patent priority WO2021/116114 (2019-12-11) and Phase 1 "
+            "Beamion LUNG-1 initiation (2021-05-14)."
+        ),
+    },
+    "tucatinib": {
+        "earliest_existence_date": date(2006, 5, 1),
+        "earliest_clinical_date": date(2016, 1, 1),
+        "recommended_default_cutoff": date(2018, 1, 1),
+        "recommended_window_end": date(2020, 6, 1),
+        "existence_basis": (
+            "Initial compound patent filing (2006-05-01) and Phase 1 ONT-380 "
+            "clinical study (2016)."
+        ),
+    },
+    "neratinib": {
+        "earliest_existence_date": date(2001, 7, 30),
+        "earliest_clinical_date": date(2016, 1, 15),
+        "recommended_default_cutoff": date(2016, 3, 1),
+        "recommended_window_end": date(2018, 1, 1),
+        "existence_basis": (
+            "HKI-272 patent priority (2001-07-30) and ExteNET Phase 3 readout "
+            "(2016-01-15)."
+        ),
+    },
+    "poziotinib": {
+        "earliest_existence_date": date(2007, 9, 3),
+        "earliest_clinical_date": date(2019, 12, 20),
+        "recommended_default_cutoff": date(2020, 1, 1),
+        "recommended_window_end": date(2023, 1, 1),
+        "existence_basis": (
+            "HM781-36B patent priority (2007-09-03) and ZENITH20 clinical trial "
+            "record (2019)."
+        ),
+    },
+}
+
+
+@router.get("/backtest/metadata", response_model=BacktestMetadataResponse)
+def backtest_metadata() -> BacktestMetadataResponse:
+    windows: list[BacktestAssetWindow] = []
+    today = _current_date()
+    for asset in list_fixture_assets():
+        meta = _CANONICAL_ASSET_EXISTENCE_WINDOWS.get(asset.id.lower())
+        if meta is None:
+            continue
+        windows.append(
+            BacktestAssetWindow(
+                asset_id=asset.id,
+                asset_name=asset.name,
+                earliest_existence_date=meta["earliest_existence_date"],
+                earliest_clinical_date=meta["earliest_clinical_date"],
+                recommended_default_cutoff=min(meta["recommended_default_cutoff"], today - timedelta(days=30)),
+                recommended_window_end=min(meta["recommended_window_end"], today),
+                existence_basis=meta["existence_basis"],
+            )
+        )
+    latest_default_cutoff = max(
+        (w.recommended_default_cutoff for w in windows),
+        default=date(2022, 1, 1),
+    )
+    return BacktestMetadataResponse(
+        default_cutoff=latest_default_cutoff,
+        default_window_end=min(latest_default_cutoff + timedelta(days=730), today),
+        assets=windows,
+        validation_mode="FIXTURE_BACKED_TEMPORAL_INTEGRATION",
+    )
+
+
 @router.post("/backtest", response_model=BacktestResponse)
 def backtest(
     request: BacktestRequest,
@@ -1087,6 +1184,26 @@ def backtest(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"unknown_asset_ids": unknown},
         )
+
+    window_notes: list[str] = []
+    for asset_id in normalized_ids:
+        meta = _CANONICAL_ASSET_EXISTENCE_WINDOWS.get(asset_id)
+        if meta is not None:
+            earliest = meta["earliest_existence_date"]
+            if request.cutoff < earliest:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=(
+                        f"Impossible prediction cutoff {request.cutoff.isoformat()} for asset "
+                        f"'{assets[asset_id].id}' ({assets[asset_id].name}): earliest historical "
+                        f"existence date is {earliest.isoformat()} ({meta['existence_basis']}). "
+                        f"Recommended evaluation window starts on or after "
+                        f"{meta['recommended_default_cutoff'].isoformat()}."
+                    ),
+                )
+            window_notes.append(
+                f"{assets[asset_id].name} valid from {earliest.isoformat()}"
+            )
 
     models = _resolve_models(request, registry, tenant_id)
     candidates: list[BacktestCandidate] = []
@@ -1167,10 +1284,15 @@ def backtest(
     metrics = _metric_results(candidates, request.decision_threshold, request.cutoff)
     ranking, enrichment = _ranking(candidates, request.top_k)
     calibration = _calibration(candidates, request.cutoff)
+    valid_window_explanation = (
+        f"Evaluated cutoff {request.cutoff.isoformat()} -> window end {window_end.isoformat()}. "
+        + ("; ".join(window_notes) + "." if window_notes else "Fixture-backed evaluation window.")
+    )
     return BacktestResponse(
         tenant_id=tenant_id,
         cutoff=request.cutoff,
         evaluation_window_end=window_end,
+        valid_window_explanation=valid_window_explanation,
         outcome_type=request.outcome_type.value if request.outcome_type else None,
         candidates=candidates,
         metrics=metrics,
@@ -1183,7 +1305,7 @@ def backtest(
             "feature lineage, model lineage, and outcome evidence are all available."
         ],
         limitations=[
-            "The asset catalog is fixture-backed and the temporal engine uses seeded outcome records; this endpoint is not a validated real-world ML benchmark.",
+            "The asset catalog is fixture-backed and the temporal engine uses seeded outcome records; this is a fixture-backed integration check, not a validated real-world ML benchmark.",
             "The API retrieves stored predictions only; it does not generate retrospective predictions from current asset state.",
             "Temporal public outcome records are descriptive unless a prediction has a target-compatible, evidence-backed stored label.",
             "Ranking, enrichment, and calibration require evidence-backed labels and remain unavailable when labels are insufficient.",

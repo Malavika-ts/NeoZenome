@@ -105,7 +105,28 @@ def match_cohort_scenario(query: PatientCohortQuery) -> PatientMatchScenarioResp
     """
     Evaluates an oncology patient cohort scenario across drug assets.
     Example scenario: 'ER+/HER2-mutant breast cancer after CDK4/6 progression'.
-    Identifies best matching asset, ranked alternatives, combination partners, and evidence.
+    Identifies best matching asset, ranked alternatives, and evidence using all
+    10 weighted cohort matching inputs cleanly without fabricating unavailable fields.
     """
+    has_criterion = any(
+        bool(value.strip()) if isinstance(value, str) else bool(value)
+        for value in [
+            query.disease_subtype,
+            query.mutation,
+            query.expression,
+            query.amplification,
+            query.protein_expression,
+            query.biomarker,
+            query.prior_therapy,
+            query.resistance_state,
+            query.line_of_therapy,
+            query.cns_status,
+        ]
+    )
+    if not has_criterion:
+        raise HTTPException(
+            status_code=422,
+            detail="At least one cohort matching field must be provided.",
+        )
     engine = get_patient_match_engine()
     return engine.match_cohort_scenario(query)

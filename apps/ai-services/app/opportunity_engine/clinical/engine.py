@@ -169,13 +169,27 @@ class ClinicalDevelopmentIntelligenceEngine:
             )
             if item.tenant_id in (None, tenant_id)
         ]
-        admissible = [
+        raw_admissible = [
             item
             for item in all_outcomes
             if item.reported_date is not None
             and item.reported_date <= prediction_cutoff
         ]
-        excluded = [item for item in all_outcomes if item not in admissible]
+        seen_outcome_keys: set[tuple[Any, ...]] = set()
+        admissible: List[ObservedClinicalOutcome] = []
+        for item in raw_admissible:
+            dedup_key = (
+                asset_id.lower(),
+                item.trial_id,
+                item.reported_date,
+                item.source_citation,
+                item.orr_pct,
+            )
+            if dedup_key in seen_outcome_keys:
+                continue
+            seen_outcome_keys.add(dedup_key)
+            admissible.append(item)
+        excluded = [item for item in all_outcomes if item not in raw_admissible]
 
         def outcome_evidence(item: ObservedClinicalOutcome) -> IntelligenceEvidence:
             return IntelligenceEvidence(
@@ -184,9 +198,11 @@ class ClinicalDevelopmentIntelligenceEngine:
                 source_reference=item.trial_id,
                 citation=item.source_citation,
                 observed_at=item.reported_date,
+                evidence_kind="dated_clinical_outcome",
                 confidence=None,
                 epistemic_class=EpistemicClass.FACT,
                 provenance={
+                    "evidence_kind": "dated_clinical_outcome",
                     "trial_title": item.trial_title,
                     "phase": item.phase.value,
                     "sample_size": item.sample_size,

@@ -68,8 +68,13 @@ class MasterDecisionEngine:
             unknowns.extend(critical_missing)
 
         weighted_score = 50.0
+        base_score = 50.0
         total_policy_weight = 0.0
         risk_penalty = 0.0
+        unknown_penalty_total = 0.0
+        positive_contribution_total = 0.0
+        negative_contribution_total = 0.0
+        section_contributions: dict[str, float] = {}
         confidence_inputs: list[float] = []
         metadata_versions: dict[str, str] = {}
         feature_versions: dict[str, str] = {}
@@ -94,6 +99,8 @@ class MasterDecisionEngine:
             if normalized["status"] in {IntelligenceValueStatus.UNKNOWN, IntelligenceValueStatus.UNAVAILABLE, IntelligenceValueStatus.INSUFFICIENT_EVIDENCE}:
                 unknowns.append(f"{section_name}: {normalized.get('reason') or 'missing signal'}")
                 weighted_score -= policy.unknown_penalty
+                unknown_penalty_total += policy.unknown_penalty
+                section_contributions[section_name] = -policy.unknown_penalty
                 total_policy_weight += 1.0
                 continue
 
@@ -102,6 +109,8 @@ class MasterDecisionEngine:
 
             if value is None:
                 weighted_score -= policy.unknown_penalty
+                unknown_penalty_total += policy.unknown_penalty
+                section_contributions[section_name] = -policy.unknown_penalty
                 unknowns.append(f"{section_name}: no numeric value available")
                 continue
 
@@ -110,15 +119,20 @@ class MasterDecisionEngine:
             numeric_value = self._coerce_numeric_value(value)
             if numeric_value is None:
                 weighted_score -= policy.unknown_penalty
+                unknown_penalty_total += policy.unknown_penalty
+                section_contributions[section_name] = -policy.unknown_penalty
                 continue
 
             section_values[section_name] = numeric_value
             contribution = self._apply_policy_contribution(section_name, numeric_value, policy)
             weighted_score += contribution
+            section_contributions[section_name] = round(contribution, 3)
 
             if contribution > 0:
+                positive_contribution_total += contribution
                 positive_drivers.append(self._driver_label(section_name, numeric_value))
             elif contribution < 0:
+                negative_contribution_total += contribution
                 negative_drivers.append(self._driver_label(section_name, numeric_value, positive=False))
 
             evidence_refs = self._collect_evidence_refs(payload)
@@ -130,9 +144,12 @@ class MasterDecisionEngine:
                 weighted_score -= policy.contradiction_penalty
                 risk_penalty += policy.contradiction_penalty
 
+        eq_adjustment = 0.0
         if evidence_quality_value is not None:
-            weighted_score += max(0.0, (evidence_quality_value * 20.0) - 5.0)
+            eq_adjustment = max(0.0, (evidence_quality_value * 20.0) - 5.0)
+            weighted_score += eq_adjustment
 
+        weakness_penalty = 0.0
         if section_values:
             safety_value = section_values.get("safety", 50.0)
             licensing_value = section_values.get("licensing", 50.0)
@@ -140,8 +157,10 @@ class MasterDecisionEngine:
             for key, value in {"safety": safety_value, "licensing": licensing_value, "commercial": commercial_value}.items():
                 if value < 35.0:
                     weighted_score -= 12.0
+                    weakness_penalty += 12.0
                     negative_drivers.append(f"{key.replace('_', ' ').title()} material weakness ({value:.1f})")
 
+        raw_unclamped_score = weighted_score
         confidence = self._compute_confidence(confidence_inputs, evidence_quality_value, unknowns, critical_missing)
         weighted_score = max(0.0, min(100.0, weighted_score))
 
@@ -152,6 +171,44 @@ class MasterDecisionEngine:
         supporting_evidence_strings = list(dict.fromkeys(supporting_evidence_strings))
         contradictory_evidence_strings = list(dict.fromkeys(contradictory_evidence_strings))
         unknowns = list(dict.fromkeys(unknowns))
+
+        missing_count = sum(1 for v in section_contributions.values() if v == -policy.unknown_penalty)
+        if weighted_score == 0.0 and positive_drivers:
+            score_explanation = (
+                f"Score clamped to 0.0 (unclamped arithmetic total: {raw_unclamped_score:.2f}): "
+                f"{missing_count} missing/unavailable upstream signals incurred -{unknown_penalty_total:.1f} "
+                f"unknown penalties ({policy.unknown_penalty:g} each against baseline {base_score:g}), "
+                f"outweighing +{positive_contribution_total:.2f} from available positive drivers. "
+                f"Missing signals are never treated as positive."
+            )
+        else:
+            score_explanation = (
+                f"Baseline {base_score:g} + positive drivers (+{positive_contribution_total:.2f}) "
+                f"+ negative drivers ({negative_contribution_total:.2f}) "
+                f"- unknown penalties (-{unknown_penalty_total:.1f} across {missing_count} missing signals) "
+                f"- contradiction/weakness penalties (-{risk_penalty + weakness_penalty:.1f}) "
+                f"+ evidence-quality adjustment (+{eq_adjustment:.2f}) = {raw_unclamped_score:.2f} (clamped to {round(weighted_score, 2)})."
+            )
+
+        confidence_provenance = (
+            f"Policy heuristic confidence computed from {len(confidence_inputs)} supplied signal confidence(s) "
+            f"(otherwise 0.25 fallback baseline)"
+            + (", scaled by evidence quality" if evidence_quality_value is not None else "")
+            + (", reduced 20% for critical missing signals" if critical_missing else "")
+            + f", and attenuated by {len(unknowns)} unique unknowns (policy-derived decision confidence, not calibrated probability)."
+        )
+
+        score_breakdown = {
+            "base_score": base_score,
+            "positive_contribution_total": round(positive_contribution_total, 2),
+            "negative_contribution_total": round(negative_contribution_total, 2),
+            "unknown_penalty_total": round(unknown_penalty_total, 2),
+            "contradiction_and_weakness_penalty": round(risk_penalty + weakness_penalty, 2),
+            "evidence_quality_adjustment": round(eq_adjustment, 2),
+            "raw_unclamped_score": round(raw_unclamped_score, 2),
+            "clamped_score": round(weighted_score, 2),
+            "section_contributions": section_contributions,
+        }
 
         return DecisionResult(
             asset_id=request.asset_id,
@@ -171,6 +228,10 @@ class MasterDecisionEngine:
             policy_version=policy.version,
             evidence_quality=evidence_quality_value,
             upstream_signal_availability=availability,
+            missing_critical_signals=critical_missing,
+            score_breakdown=score_breakdown,
+            score_explanation=score_explanation,
+            confidence_provenance=confidence_provenance,
             model_versions=metadata_versions,
             feature_versions=feature_versions,
         )

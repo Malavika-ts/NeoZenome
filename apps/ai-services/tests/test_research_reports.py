@@ -315,3 +315,90 @@ def json_context(value: Any) -> str:
     import json
 
     return json.dumps(value, sort_keys=True)
+
+
+def test_copilot_status_reports_awaiting_configuration_without_secrets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        research_reports,
+        "get_settings",
+        lambda: Settings(
+            research_llm_base_url=None,
+            research_llm_model=None,
+            research_llm_api_key="super-secret-value",
+        ),
+    )
+    response = client.get("/api/research/copilot/status")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "AWAITING_CONFIGURATION"
+    assert "RESEARCH_LLM_BASE_URL" in payload["missing_env_vars"]
+    assert "RESEARCH_LLM_MODEL" in payload["missing_env_vars"]
+    assert "super-secret-value" not in json_context(payload)
+
+
+@pytest.mark.asyncio
+async def test_research_llm_bounded_retries_recover_from_transient_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        research_reports,
+        "get_settings",
+        lambda: Settings(
+            research_llm_base_url="https://llm.example.test/v1",
+            research_llm_model="gpt-4.1",
+            research_llm_api_key="test-key",
+            research_llm_timeout_seconds=2.0,
+        ),
+    )
+    attempts = 0
+
+    class FakeResponse:
+        def __init__(self, status_code: int, payload: dict[str, Any]) -> None:
+            self.status_code = status_code
+            self._payload = payload
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise research_reports.httpx.HTTPStatusError(
+                    "error", request=None, response=self
+                )
+
+        def json(self) -> dict[str, Any]:
+            return self._payload
+
+    class FakeAsyncClient:
+        def __init__(self, timeout: float) -> None:
+            self.timeout = timeout
+
+        async def __aenter__(self) -> "FakeAsyncClient":
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            return None
+
+        async def post(self, *args: object, **kwargs: object) -> FakeResponse:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                return FakeResponse(503, {})
+            return FakeResponse(
+                200,
+                {
+                    "choices": [
+                        {
+                            "message": {
+                                "content": '{"summary":"Recovered","summary_classification":"UNKNOWN","summary_evidence_ids":[],"claims":[],"unknowns":[],"contradictory_evidence_ids":[]}'
+                            }
+                        }
+                    ]
+                },
+            )
+
+    monkeypatch.setattr(research_reports.httpx, "AsyncClient", FakeAsyncClient)
+    llm = research_reports.ResearchLLM()
+    result = await llm.complete("What is known?", {"evidence": []})
+    assert attempts == 2
+    assert result["summary"] == "Recovered"
+

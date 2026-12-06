@@ -205,13 +205,28 @@ class BiologyIntelligenceEngine:
         observations = [
             item for item in observations if item.tenant_id in (None, tenant_id)
         ]
-        admissible = [
+        raw_admissible = [
             item
             for item in observations
             if item.observation_date is not None
             and item.observation_date <= prediction_cutoff
         ]
-        undated_or_future = [item for item in observations if item not in admissible]
+        seen_obs_keys: set[tuple[Any, ...]] = set()
+        admissible: List[RawBiologicalObservation] = []
+        for item in raw_admissible:
+            dedup_key = (
+                item.asset_id.lower(),
+                item.observation_type.value,
+                item.parameter_name,
+                item.observation_date,
+                item.source_citation,
+                item.normalized_value,
+            )
+            if dedup_key in seen_obs_keys:
+                continue
+            seen_obs_keys.add(dedup_key)
+            admissible.append(item)
+        undated_or_future = [item for item in observations if item not in raw_admissible]
 
         def observation_evidence(item: RawBiologicalObservation) -> IntelligenceEvidence:
             return IntelligenceEvidence(
@@ -220,12 +235,14 @@ class BiologyIntelligenceEngine:
                 source_reference=item.pmid or item.nct_id or str(item.id),
                 citation=item.source_citation,
                 observed_at=item.observation_date,
+                evidence_kind="dated_experimental_observation",
                 confidence=(
                     item.confidence if "confidence" in item.model_fields_set else None
                 ),
                 epistemic_class=EpistemicClass.FACT,
                 provenance={
                     "asset_id": item.asset_id,
+                    "evidence_kind": "dated_experimental_observation",
                     "parameter_name": item.parameter_name,
                     "observation_type": item.observation_type.value,
                     "unit": item.unit,
@@ -372,10 +389,13 @@ class BiologyIntelligenceEngine:
             rule_findings.append(
                 IntelligenceRuleFinding(
                     rule_id="kg:provenance_backed_biology_relationships",
-                    result="cutoff_valid_relationship_evidence_present",
+                    result="entity_relationship_provenance_present (structural KG edges only; quantitative assay observations evaluated separately)",
                     applied=True,
                     supporting_evidence_ids=[item.evidence_id for item in kg_evidence],
-                    provenance={"relationship_count": len(kg_evidence)},
+                    provenance={
+                        "relationship_source_count": len(kg_evidence),
+                        "evidence_kind": "entity_relationship",
+                    },
                 )
             )
 

@@ -34,6 +34,9 @@ _SUPPORTED_FILTERS = {
     "disease",
     "indication",
     "stage",
+    "modality",
+    "biomarker",
+    "mutation",
     "cns_active",
     "clinical_evidence",
     "company",
@@ -129,6 +132,16 @@ class CandidateScores(BaseModel):
     ml_unavailable_reason: str | None = None
 
 
+class ExcludedDiscoverCandidate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    asset_id: str
+    name: str
+    failed_reasons: list[str] = Field(default_factory=list)
+    matched_reasons: list[str] = Field(default_factory=list)
+    attributes: dict[str, str] = Field(default_factory=dict)
+
+
 class DiscoverCandidate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -141,6 +154,7 @@ class DiscoverCandidate(BaseModel):
     reasons: list[str] = Field(default_factory=list)
     evidence: list[DiscoverEvidence] = Field(default_factory=list)
     evidence_status: Literal["AVAILABLE", "UNKNOWN"]
+    clinical_evidence_status: Literal["AVAILABLE", "UNAVAILABLE"] = "UNAVAILABLE"
     attributes: dict[str, str] = Field(default_factory=dict)
     unknowns: list[str] = Field(default_factory=list)
 
@@ -155,7 +169,10 @@ class DiscoverResponse(BaseModel):
     status: Literal["AVAILABLE", "UNAVAILABLE"]
     parsed_intent: ParsedIntent
     filters: list[ParsedFilter]
+    unsupported_criteria: list[str] = Field(default_factory=list)
+    conflicts: list[str] = Field(default_factory=list)
     candidates: list[DiscoverCandidate]
+    excluded_candidates: list[ExcludedDiscoverCandidate] = Field(default_factory=list)
     ranking_status: Literal[
         "AVAILABLE_DERIVED_SEARCH",
         "UNAVAILABLE_POINT_IN_TIME_SEARCH_DATA",
@@ -292,7 +309,7 @@ def _as_of_from_query(query: str) -> date | None:
 def _filters_from_search_constraints(
     query: str,
     explicit_filters: DiscoverFilterInput | None,
-) -> tuple[list[ParsedFilter], list[StructuredConstraint]]:
+) -> tuple[list[ParsedFilter], list[StructuredConstraint], Any]:
     parsed = NaturalLanguageSearchParser.parse(
         query,
         target_type=SearchTargetType.ASSET,
@@ -320,6 +337,9 @@ def _filters_from_search_constraints(
                 "disease",
                 "indication",
                 "stage",
+                "modality",
+                "biomarker",
+                "mutation",
                 "cns_requirement",
                 "clinical_evidence",
                 "ownership",
@@ -361,7 +381,7 @@ def _filters_from_search_constraints(
                     field=field,
                     operator=(
                         OperatorType.CONTAINS
-                        if field in {"disease", "indication"}
+                        if field in {"disease", "indication", "biomarker", "mutation"}
                         else OperatorType.EQUALS
                     ),
                     value=value,
@@ -396,14 +416,14 @@ def _filters_from_search_constraints(
         )
         for constraint in constraints
     ]
-    return filters, constraints
+    return filters, constraints, parsed
 
 
 def _search_candidates(
     query: str,
     constraints: list[StructuredConstraint],
     engine: SearchEngine,
-) -> list[DiscoverCandidate]:
+) -> tuple[list[DiscoverCandidate], list[ExcludedDiscoverCandidate]]:
     result = engine.search(
         SearchQueryRequest(
             query=query,
@@ -441,6 +461,10 @@ def _search_candidates(
         reasons = list(item.match_reasons)
         if explicitly_named(item.title):
             reasons.append("Asset name explicitly mentioned in query")
+        has_clinical = any(
+            getattr(ev, "evidence_type", None) == "clinical_trial"
+            for ev in item.evidence
+        )
         candidates.append(
             DiscoverCandidate(
                 asset_id=item.id,
@@ -467,6 +491,7 @@ def _search_candidates(
                     for evidence in item.evidence
                 ],
                 evidence_status="AVAILABLE" if item.evidence else "UNKNOWN",
+                clinical_evidence_status="AVAILABLE" if has_clinical else "UNAVAILABLE",
                 attributes={
                     key: str(value)
                     for key, value in item.attributes.items()
@@ -475,7 +500,25 @@ def _search_candidates(
                 unknowns=unknowns,
             )
         )
-    return candidates
+
+    raw_excluded = getattr(result, "excluded_items", []) or []
+    excluded_candidates = [
+        ExcludedDiscoverCandidate(
+            asset_id=item.id,
+            name=item.title,
+            failed_reasons=list(getattr(item, "failed_reasons", []) or []),
+            matched_reasons=[
+                r for r in item.match_reasons if r != "Semantic query relevance match"
+            ],
+            attributes={
+                key: str(value)
+                for key, value in item.attributes.items()
+                if value is not None and str(value).strip()
+            },
+        )
+        for item in raw_excluded
+    ]
+    return candidates, excluded_candidates
 
 
 def _save_search(
@@ -535,7 +578,7 @@ def discover(
             detail="The as-of date cannot be in the future.",
         )
 
-    filters, constraints = _filters_from_search_constraints(
+    filters, constraints, parsed_query = _filters_from_search_constraints(
         query,
         request_body.filters,
     )
@@ -575,11 +618,11 @@ def discover(
             ) from exc
 
     historical_unavailable = cutoff is not None
-    candidates = (
-        []
-        if historical_unavailable
-        else _search_candidates(query, constraints, engine)
-    )
+    if historical_unavailable:
+        candidates, excluded_candidates = [], []
+    else:
+        candidates, excluded_candidates = _search_candidates(query, constraints, engine)
+
     return DiscoverResponse(
         query_id=uuid4(),
         query=query,
@@ -588,13 +631,13 @@ def discover(
         status="UNAVAILABLE" if historical_unavailable else "AVAILABLE",
         parsed_intent=ParsedIntent(
             target_type=SearchTargetType.ASSET.value,
-            entities=NaturalLanguageSearchParser.parse(
-                query,
-                target_type=SearchTargetType.ASSET,
-            ).extracted_entities,
+            entities=parsed_query.extracted_entities,
         ),
         filters=filters,
+        unsupported_criteria=parsed_query.unsupported_criteria,
+        conflicts=parsed_query.conflicts,
         candidates=candidates,
+        excluded_candidates=excluded_candidates,
         ranking_status=(
             "UNAVAILABLE_POINT_IN_TIME_SEARCH_DATA"
             if historical_unavailable
@@ -607,7 +650,13 @@ def discover(
                 "no current data was used for this historical query."
             ]
             if historical_unavailable
-            else []
+            else [
+                *[
+                    f"Unsupported query criterion not evaluated: {criterion}."
+                    for criterion in parsed_query.unsupported_criteria
+                ],
+                *parsed_query.conflicts,
+            ]
         ),
         saved_search_id=saved_search_id,
     )

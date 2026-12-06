@@ -21,9 +21,27 @@ const OUTCOME_TYPES = [
   "black_box_warning",
 ] as const;
 
+interface BacktestAssetWindow {
+  asset_id: string;
+  asset_name: string;
+  earliest_existence_date: string;
+  earliest_clinical_date: string | null;
+  recommended_default_cutoff: string;
+  recommended_window_end: string;
+  existence_basis: string;
+}
+
+interface BacktestMetadata {
+  default_cutoff: string;
+  default_window_end: string;
+  assets: BacktestAssetWindow[];
+  validation_mode: string;
+}
+
 interface BacktestResponse {
   cutoff: string;
   evaluation_window_end: string;
+  valid_window_explanation?: string | null;
   outcome_type: string | null;
   candidates: Array<Record<string, unknown>>;
   metrics: Record<string, unknown>;
@@ -144,6 +162,7 @@ export interface BacktestViewProps {
 
 export function BacktestView({ assets: suppliedAssets }: BacktestViewProps) {
   const [assets, setAssets] = useState<AssetSummary[]>(suppliedAssets ?? []);
+  const [metadata, setMetadata] = useState<BacktestMetadata | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(!suppliedAssets);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -160,18 +179,34 @@ export function BacktestView({ assets: suppliedAssets }: BacktestViewProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (suppliedAssets) {
-      setAssets(suppliedAssets);
-      setCatalogLoading(false);
-      return;
-    }
     const controller = new AbortController();
-    requestJson<{ assets: AssetSummary[] }>("/api/assets", {
-      signal: controller.signal,
-    })
-      .then((catalog) => {
+    const assetsPromise = suppliedAssets
+      ? Promise.resolve({ assets: suppliedAssets })
+      : requestJson<{ assets: AssetSummary[] }>("/api/assets", {
+          signal: controller.signal,
+        });
+    const metadataPromise = requestJson<BacktestMetadata>(
+      "/api/backtest/metadata",
+      { signal: controller.signal },
+    ).catch(() => null);
+
+    Promise.all([assetsPromise, metadataPromise])
+      .then(([catalog, meta]) => {
         setAssets(catalog.assets);
-        setSelectedIds(catalog.assets.slice(0, 1).map((asset) => asset.id));
+        const initialIds = catalog.assets.slice(0, 1).map((asset) => asset.id);
+        setSelectedIds(initialIds);
+        if (meta && Array.isArray(meta.assets)) {
+          setMetadata(meta);
+          const firstWindow = meta.assets.find((item) =>
+            initialIds.includes(item.asset_id),
+          );
+          const suggestedCutoff =
+            firstWindow?.recommended_default_cutoff ?? meta.default_cutoff;
+          const suggestedEnd =
+            firstWindow?.recommended_window_end ?? meta.default_window_end;
+          setCutoff((curr) => curr || suggestedCutoff);
+          setWindowEnd((curr) => curr || suggestedEnd);
+        }
       })
       .catch((caught: unknown) => {
         if (!controller.signal.aborted) setCatalogError(errorMessage(caught));
@@ -181,6 +216,15 @@ export function BacktestView({ assets: suppliedAssets }: BacktestViewProps) {
       });
     return () => controller.abort();
   }, [suppliedAssets]);
+
+  const selectedWindows = (metadata?.assets ?? []).filter((w) =>
+    selectedIds.some((id) => id.toLowerCase() === w.asset_id.toLowerCase()),
+  );
+  const minValidCutoff = selectedWindows.reduce<string>(
+    (latest, w) =>
+      w.earliest_existence_date > latest ? w.earliest_existence_date : latest,
+    "",
+  );
 
   function toggleAsset(id: string) {
     setSelectedIds((current) =>
@@ -202,6 +246,12 @@ export function BacktestView({ assets: suppliedAssets }: BacktestViewProps) {
     }
     if (!cutoff) {
       setError("Select a prediction cutoff date.");
+      return;
+    }
+    if (minValidCutoff && cutoff < minValidCutoff) {
+      setError(
+        `Prediction cutoff ${cutoff} predates earliest historical asset existence (${minValidCutoff}). Choose a cutoff on or after ${minValidCutoff}.`,
+      );
       return;
     }
     const parsedTopK = Number(topK);
@@ -271,6 +321,7 @@ export function BacktestView({ assets: suppliedAssets }: BacktestViewProps) {
         </header>
 
         <form
+          noValidate
           onSubmit={runBacktest}
           className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-white p-4"
         >
@@ -310,12 +361,30 @@ export function BacktestView({ assets: suppliedAssets }: BacktestViewProps) {
             </div>
           </fieldset>
 
+          {selectedWindows.length > 0 && (
+            <div className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-950">
+              <p className="font-semibold">
+                Historical existence bounds (valid cutoffs on or after{" "}
+                {minValidCutoff}):
+              </p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {selectedWindows.map((win) => (
+                  <li key={win.asset_id}>
+                    <strong>{win.asset_name}:</strong> earliest record{" "}
+                    {win.earliest_existence_date} ({win.existence_basis})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className="grid gap-1 text-xs font-semibold">
               Prediction cutoff
               <input
                 required
                 type="date"
+                min={minValidCutoff || undefined}
                 value={cutoff}
                 onChange={(event) => setCutoff(event.target.value)}
                 className="rounded border border-slate-300 px-2 py-2 text-sm font-normal"
@@ -325,6 +394,7 @@ export function BacktestView({ assets: suppliedAssets }: BacktestViewProps) {
               Evaluation window end (optional)
               <input
                 type="date"
+                min={cutoff || minValidCutoff || undefined}
                 value={windowEnd}
                 onChange={(event) => setWindowEnd(event.target.value)}
                 className="rounded border border-slate-300 px-2 py-2 text-sm font-normal"
@@ -423,10 +493,17 @@ export function BacktestView({ assets: suppliedAssets }: BacktestViewProps) {
         {result && (
           <section aria-label="Backtest results" className="mt-5 space-y-4">
             <div className="rounded-lg border border-slate-300 bg-slate-100 p-3 text-sm">
-              <strong>Prediction cutoff:</strong> {result.cutoff} ·{" "}
-              <strong>Evaluation window end:</strong>{" "}
-              {result.evaluation_window_end} · <strong>Outcome type:</strong>{" "}
-              {result.outcome_type ?? "UNKNOWN"}
+              <p>
+                <strong>Prediction cutoff:</strong> {result.cutoff} ·{" "}
+                <strong>Evaluation window end:</strong>{" "}
+                {result.evaluation_window_end} · <strong>Outcome type:</strong>{" "}
+                {result.outcome_type ?? "UNKNOWN"}
+              </p>
+              {result.valid_window_explanation && (
+                <p className="mt-1 text-xs text-slate-700">
+                  {result.valid_window_explanation}
+                </p>
+              )}
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
               {result.candidates.map((rawCandidate, index) => {
@@ -500,14 +577,21 @@ export function BacktestView({ assets: suppliedAssets }: BacktestViewProps) {
                           value={explicitCorrectness ?? "NOT RETURNED BY API"}
                         />
                       </div>
-                      <h4 className="mt-3 text-xs font-semibold">
-                        Information available then — feature lineage
-                      </h4>
-                      <JsonRows value={prediction.feature_lineage} />
-                      <h4 className="mt-3 text-xs font-semibold">
-                        Prediction provenance
-                      </h4>
-                      <JsonRows value={prediction.provenance} />
+                      <details className="mt-3 border-t border-slate-100 pt-2">
+                        <summary className="cursor-pointer text-xs font-semibold text-slate-700">
+                          Feature lineage &amp; prediction provenance
+                        </summary>
+                        <div className="mt-2 space-y-2">
+                          <h4 className="text-xs font-semibold">
+                            Information available then — feature lineage
+                          </h4>
+                          <JsonRows value={prediction.feature_lineage} />
+                          <h4 className="mt-2 text-xs font-semibold">
+                            Prediction provenance
+                          </h4>
+                          <JsonRows value={prediction.provenance} />
+                        </div>
+                      </details>
                     </section>
 
                     <section
