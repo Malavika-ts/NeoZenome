@@ -7,7 +7,6 @@ import { navigationMocks } from "./setup";
 describe("Sidebar navigation", () => {
   beforeEach(() => {
     navigationMocks.push.mockReset();
-    navigationMocks.pathname = "/evaluate";
   });
 
   afterEach(() => {
