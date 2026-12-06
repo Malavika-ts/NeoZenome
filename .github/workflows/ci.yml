@@ -107,4 +107,15 @@ jobs:
             helm dependency build infra/helm/ai-rxos
           fi
       - run: helm lint infra/helm/ai-rxos
-      - run: helm template ai-rxos infra/helm/ai-rxos -f infra/helm/ai-rxos/values-dev.yaml > /dev/null
+      - run: |
+          helm template ai-rxos infra/helm/ai-rxos \
+            -f infra/helm/ai-rxos/values.yaml \
+            -f infra/helm/ai-rxos/values-dev.yaml \
+            --set secrets.postgresPassword=ci-pg-pass \
+            --set secrets.postgresAppPassword=ci-pg-app-pass \
+            --set secrets.neo4jPassword=ci-neo4j-pass \
+            --set secrets.redisPassword=ci-redis-pass \
+            --set secrets.opensearchPassword=ci-opensearch-pass \
+            --set secrets.jwtSecret=ci-jwt-secret-min-32-chars-padding \
+            --set secrets.searchInternalToken=ci-search-token-min-32-chars \
+            --set secrets.executionPayloadKey=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= > /dev/null
