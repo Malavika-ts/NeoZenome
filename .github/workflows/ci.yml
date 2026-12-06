@@ -67,7 +67,7 @@ jobs:
           else
             mypy app --ignore-missing-imports
           fi
-          pytest -q
+          pytest tests -q
 
   docker-build:
     name: Docker — build all images
